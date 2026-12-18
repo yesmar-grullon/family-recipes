@@ -152,8 +152,33 @@
   .sync-btn.err{color:var(--danger)}
   .sync-code{font-size:26px;font-weight:800;letter-spacing:4px;text-align:center;background:var(--accent-soft);border-radius:12px;padding:14px;margin:12px 0 4px;font-family:ui-monospace,Consolas,monospace;color:var(--accent-dark)}
   .code-actions{display:flex;gap:8px;justify-content:center}
+  /* Shopping list */
+  #shoppingBtn{white-space:nowrap}
+  #shoppingBtn .badge{display:inline-block;min-width:18px;height:18px;padding:0 5px;margin-left:6px;background:var(--accent);color:#fff;border-radius:999px;font-size:12px;font-weight:700;line-height:18px;text-align:center}
+  .shop-toggle{position:absolute;top:10px;right:10px;z-index:2;display:flex;align-items:center;gap:6px;cursor:pointer;padding:6px 11px;border-radius:999px;font:inherit;font-size:13px;font-weight:600;border:1px solid var(--line);background:rgba(255,255,255,.94);color:var(--ink);box-shadow:0 1px 3px rgba(60,40,20,.18)}
+  .shop-toggle:hover{border-color:#d4c8b4}
+  .shop-toggle.in{background:var(--accent);border-color:var(--accent);color:#fff}
+  .recipe-card.in-shopping{outline:3px solid var(--accent);outline-offset:-3px}
+  .sh-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+  .sh-head h1{margin:0;font-size:26px}
+  .sh-count{color:var(--muted);font-size:14px;font-weight:600}
+  .sh-selected{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+  .sh-chip{display:flex;align-items:center;gap:6px;background:var(--accent-soft);color:var(--accent-dark);border:1px solid #e9d3bf;padding:5px 8px 5px 12px;border-radius:999px;font-size:14px;font-weight:600}
+  .sh-chip button{cursor:pointer;border:none;background:none;color:inherit;font:inherit;font-size:16px;line-height:1;padding:0 3px;opacity:.7}
+  .sh-chip button:hover{opacity:1}
+  .sh-item{display:flex;align-items:center;gap:12px;padding:11px 2px;border-bottom:1px dashed #f0e9dc}
+  .sh-item:last-child{border-bottom:none}
+  .sh-item input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);cursor:pointer;flex:0 0 auto}
+  .sh-qty{font-weight:700;min-width:82px;color:var(--ink);flex:0 0 auto;font-variant-numeric:tabular-nums}
+  .sh-qty.none{color:var(--muted);font-weight:600;font-size:13px;min-width:60px}
+  .sh-name{flex:1;min-width:0;word-break:break-word}
+  .sh-from{font-size:12px;color:var(--muted);white-space:nowrap}
+  .sh-item.done .sh-name,.sh-item.done .sh-qty{color:var(--muted);text-decoration:line-through}
+  .sh-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+  .sh-empty{text-align:center;padding:40px 20px;color:var(--muted)}
+  .sh-empty .big{font-size:48px;margin-bottom:10px}
   @media print{
-    header, footer, .back, .detail-actions, .no-print{display:none !important}
+    header, footer, .back, .detail-actions, .no-print, .shop-toggle, .sh-chip button{display:none !important}
     body{background:#fff}
     .card{box-shadow:none; border:none}
     main{padding:0; max-width:none}
@@ -168,6 +193,7 @@
   <div class="spacer"></div>
   <button class="btn" data-action="open-import">⬇ Import</button>
   <button class="btn btn-primary" data-action="add-recipe">＋ Add recipe</button>
+  <button class="btn" data-action="shopping" id="shoppingBtn" aria-label="Shopping list">&#128722; Shopping list<span class="badge" id="shoppingBadge" hidden>0</span></button>
 </header>
 
 <main id="app" aria-live="polite"><noscript><div class="card empty"><div class="big">🍳</div><h2>JavaScript is off</h2><p>This app needs JavaScript to be turned on. Please enable it in your browser settings and reload the page.</p></div></noscript></main>
@@ -273,6 +299,12 @@
   let draftId = null;   // recipe id being edited, or null when creating
   let importedFrom = null;
 
+  /* ---------- shopping list (per-device selection) ---------- */
+  const SHOPPING_KEY = "family-recipes:shopping";
+  const CHECKED_KEY  = "family-recipes:shopping-checked";
+  let shopping = loadShopping();     // array of recipe ids, in the order selected
+  let checkedItems = loadChecked();  // array of item keys that are checked off
+
   let tombstones = {};   // ids we deleted locally, so sync can propagate the delete
   function load(){
     let raw = null;
@@ -288,6 +320,177 @@
   function uid(){ return (crypto.randomUUID ? crypto.randomUUID() : "id-" + Date.now() + "-" + Math.random().toString(36).slice(2)); }
   function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
   function byId(id){ return recipes.find(r => r.id === id) || null; }
+
+  /* ---------- shopping list: selection ---------- */
+  function loadShopping(){ try{ const a = JSON.parse(localStorage.getItem(SHOPPING_KEY)); return Array.isArray(a) ? a.filter(x => typeof x === "string") : []; }catch(e){ return []; } }
+  function saveShopping(){ try{ localStorage.setItem(SHOPPING_KEY, JSON.stringify(shopping)); }catch(e){} }
+  function loadChecked(){ try{ const a = JSON.parse(localStorage.getItem(CHECKED_KEY)); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
+  function saveChecked(){ try{ localStorage.setItem(CHECKED_KEY, JSON.stringify(checkedItems)); }catch(e){} }
+  function inShopping(id){ return shopping.indexOf(id) >= 0; }
+  function toggleShopping(id){ const i = shopping.indexOf(id); if (i >= 0) shopping.splice(i, 1); else shopping.push(id); saveShopping(); updateShoppingBtn(); }
+  function removeShopping(id){ const i = shopping.indexOf(id); if (i >= 0) shopping.splice(i, 1); saveShopping(); updateShoppingBtn(); }
+  function clearShopping(){ shopping = []; checkedItems = []; saveShopping(); saveChecked(); updateShoppingBtn(); }
+  function updateShoppingBtn(){
+    const btn = document.getElementById("shoppingBtn"); if (!btn) return;
+    const n = shopping.length;
+    const b = document.getElementById("shoppingBadge");
+    if (b){ b.textContent = String(n); b.hidden = n === 0; }
+    btn.setAttribute("aria-label", n ? ("Shopping list, " + n + (n === 1 ? " recipe" : " recipes")) : "Shopping list");
+  }
+
+  /* ---------- shopping list: ingredient parsing + totaling ---------- */
+  const UNIT_MAP = {
+    "cup":"cup","cups":"cup",
+    "tbsp":"tbsp","tablespoon":"tbsp","tablespoons":"tbsp",
+    "tsp":"tsp","teaspoon":"tsp","teaspoons":"tsp",
+    "oz":"oz","ounce":"oz","ounces":"oz","fl oz":"oz",
+    "g":"g","gram":"g","grams":"g",
+    "kg":"kg","kilogram":"kg","kilograms":"kg",
+    "lb":"lb","lbs":"lb","pound":"lb","pounds":"lb",
+    "ml":"ml","milliliter":"ml","milliliters":"ml",
+    "l":"l","liter":"l","liters":"l","litre":"l","litres":"l",
+    "can":"can","cans":"can",
+    "pc":"pc","pcs":"pc","piece":"pc","pieces":"pc",
+    "slice":"slice","slices":"slice",
+    "clove":"clove","cloves":"clove",
+    "stick":"stick","sticks":"stick",
+    "bunch":"bunch","bunches":"bunch",
+    "head":"head","heads":"head",
+    "pinch":"pinch","pinches":"pinch",
+    "dash":"dash","dashes":"dash",
+    "bottle":"bottle","bottles":"bottle",
+    "jar":"jar","jars":"jar",
+    "bar":"bar","bars":"bar",
+    "sheet":"sheet","sheets":"sheet",
+    "block":"block","blocks":"block",
+    "pack":"pack","packs":"pack",
+    "packet":"packet","packets":"packet",
+  };
+  const UNIT_RE = new RegExp(
+    "^(fl\\.?\\s?oz\\.?|cups?|tablespoons?|tbsp\\.?|teaspoons?|tsp\\.?|ounces?|oz\\.?|grams?|g|kilograms?|kg|pounds?|lbs?\\.?|milliliters?|ml|liters?|litres?|l|cans?|pieces?|pcs?|slices?|cloves?|sticks?|bunches?|heads?|pinches?|dashes?|bottles?|jars?|bars?|sheets?|blocks?|packs?|packets?)\\b",
+    "i"
+  );
+  function normUnit(u){ if (!u) return null; let k = String(u).toLowerCase().replace(/\./g, "").replace(/\s+/g, " ").trim(); return UNIT_MAP[k] || k; }
+  function normName(name){
+    let n = String(name).toLowerCase().replace(/\s+/g, " ").trim();
+    n = n.replace(/^(a|an|the)\s+/, "");
+    n = n.replace(/[.,:;]+$/, "").trim();
+    const words = n.split(" ");
+    const last = words[words.length - 1];
+    if (last && last.length > 3 && last.endsWith("s") && !last.endsWith("ss")){ words[words.length - 1] = last.slice(0, -1); n = words.join(" "); }
+    return n;
+  }
+  function parseIngredient(line){
+    let s = String(line).trim().replace(/^[\u2022\u25CF\*+\-]\s*/, "").trim();
+    let qty = null;
+    const qm = s.match(/^(?:(\d+)\s+)?(\d+\/\d+|\d+(?:\.\d+)?)/);
+    if (qm){
+      let n = 0;
+      if (qm[1]) n += parseInt(qm[1], 10);
+      if (/^\d+\/\d+$/.test(qm[2])){ const parts = qm[2].split("/").map(Number); n += parts[0] / parts[1]; }
+      else n += parseFloat(qm[2]);
+      qty = Math.round(n * 1000) / 1000;
+      s = s.slice(qm[0].length).trim();
+    }
+    let unit = null;
+    const um = s.match(UNIT_RE);
+    if (um){ unit = normUnit(um[0]); s = s.slice(um[0].length).trim(); }
+    let name = s.replace(/^[,.\-\u2013\u2014:]\s*/, "").trim();
+    if (!name){ name = String(line).trim(); qty = null; unit = null; }
+    return { qty: qty, unit: unit, name: name, raw: String(line).trim() };
+  }
+  function gcd(a, b){ while (b){ const t = a % b; a = b; b = t; } return a; }
+  function fmtQty(n){
+    if (n == null || isNaN(n)) return "";
+    n = Math.round(n * 1000) / 1000;
+    if (n < 0) n = 0;
+    if (Number.isInteger(n)) return String(n);
+    const whole = Math.floor(n);
+    const frac = n - whole;
+    for (const d of [2, 3, 4, 5, 8, 16]){
+      const num = Math.round(frac * d);
+      if (num > 0 && num < d && Math.abs(frac - num / d) < 0.02){ const g = gcd(num, d); return (whole > 0 ? whole + " " : "") + (num / g) + "/" + (d / g); }
+    }
+    return String(Math.round(n * 100) / 100);
+  }
+  function buildShoppingList(){
+    const map = new Map();
+    shopping.forEach(id => {
+      const r = byId(id); if (!r) return;
+      (r.ingredients || []).forEach(line => {
+        const p = parseIngredient(line);
+        const nm = p.name || p.raw;
+        const key = (p.unit ? "u:" + p.unit + "|" : "n|") + normName(nm);
+        let e = map.get(key);
+        if (!e){ e = { qty: 0, hasQty: false, noQty: 0, unit: p.unit, name: nm, count: 0 }; map.set(key, e); }
+        if (p.qty != null){ e.qty += p.qty; e.hasQty = true; } else { e.noQty++; }
+        if (p.unit && !e.unit) e.unit = p.unit;
+        if (nm && (!e.name || nm.length > e.name.length)) e.name = nm;
+        e.count++;
+      });
+    });
+    const unitOrder = { oz: 1, lb: 2, g: 3, kg: 4, cup: 5, l: 6, ml: 7, tbsp: 8, tsp: 9, pc: 20, can: 21, slice: 22, clove: 23, stick: 24, bunch: 25, head: 26, pinch: 30, dash: 31 };
+    return Array.from(map.values()).sort((a, b) => {
+      const au = a.unit ? (unitOrder[a.unit] || 15) : 50;
+      const bu = b.unit ? (unitOrder[b.unit] || 15) : 50;
+      if (au !== bu) return au - bu;
+      return (a.name || "").localeCompare(b.name || "");
+    });
+  }
+  function itemKey(it){ return (it.unit ? "u:" + it.unit + "|" : "n|") + normName(it.name); }
+  function updateShoppingCount(){
+    const cnt = document.querySelector(".sh-count"); if (!cnt) return;
+    const present = shopping.filter(id => byId(id)).length;
+    const list = buildShoppingList();
+    const total = list.length;
+    const done = list.filter(it => checkedItems.indexOf(itemKey(it)) >= 0).length;
+    cnt.textContent = present + (present === 1 ? " recipe" : " recipes") + (total ? " \u00B7 " + total + " item" + (total === 1 ? "" : "s") + " \u00B7 " + done + " checked off" : "");
+  }
+
+  function shoppingHtml(){
+    const present = shopping.filter(id => byId(id));
+    if (present.length === 0){
+      return '<div class="sh-empty">' +
+        '<div class="big">&#128722;</div>' +
+        "<h2 style='color:var(--ink)'>Your shopping list is empty</h2>" +
+        "<p>Select recipes by tapping the shop button on any recipe, and I'll add up all the ingredients for you.</p>" +
+        '<div class="empty-actions"><button class="btn btn-primary" data-action="back">\u2190 Browse recipes</button></div></div>';
+    }
+    const list = buildShoppingList();
+    const total = list.length;
+    let items;
+    if (total === 0){
+      items = "<p style=\"color:var(--muted);text-align:center;padding:14px 0\">These recipes don't list ingredients I could add up.</p>";
+    } else {
+      items = list.map(it => {
+        const key = itemKey(it);
+        const done = checkedItems.indexOf(key) >= 0;
+        const qty = it.hasQty ? esc(fmtQty(it.qty)) : "\u2014";
+        const unitTxt = it.unit ? " " + esc(it.unit) : "";
+        const qtyCls = it.hasQty ? "" : " none";
+        const from = it.count > 1 ? '<span class="sh-from">in ' + it.count + " recipes</span>" : (it.noQty ? '<span class="sh-from">to taste</span>' : "");
+        return '<div class="sh-item' + (done ? " done" : "") + '">' +
+          '<input type="checkbox" ' + (done ? "checked" : "") + ' data-action="shop-check" data-key="' + esc(key) + '" aria-label="' + esc(it.name) + '">' +
+          '<span class="sh-qty' + qtyCls + '">' + qty + unitTxt + "</span>" +
+          '<span class="sh-name">' + esc(it.name) + "</span>" + from + "</div>";
+      }).join("");
+    }
+    const chips = present.map(id => {
+      const r = byId(id);
+      return '<span class="sh-chip">' + esc(r.title) +
+        '<button data-action="shop-remove" data-id="' + esc(id) + '" title="Remove this recipe" aria-label="Remove ' + esc(r.title) + '">\u00D7</button></span>';
+    }).join("");
+    return '<div class="back no-print"><button class="btn btn-sm" data-action="back">\u2190 Back to all recipes</button></div>' +
+      '<div class="sh-head"><div><h1>Shopping list</h1>' +
+      '<div class="sh-count"></div></div></div>' +
+      '<div class="sh-selected">' + chips + "</div>" +
+      '<div class="card" style="padding:8px 18px 18px">' + items + "</div>" +
+      '<div class="sh-actions no-print">' +
+      '<button class="btn btn-primary" data-action="print">\uD83D\uDCC8 Print list</button>' +
+      '<button class="btn" data-action="shop-uncheck">\u21BA Reset checkmarks</button>' +
+      '<button class="btn btn-danger" data-action="shop-clear">\uD83D\uDDDD Clear list</button>' +
+      "</div>";
+  }
 
   function normalizeRecipe(raw){
     const now = new Date().toISOString();
@@ -522,10 +725,14 @@
     } else if (state.view === "form"){
       app.innerHTML = formHtml();
       bindForm();
+    } else if (state.view === "shopping"){
+      app.innerHTML = shoppingHtml();
     } else {
       app.innerHTML = listHtml();
     }
     updateCount();
+    updateShoppingBtn();
+    updateShoppingCount();
   }
 
   function updateCount(){
@@ -571,8 +778,10 @@
       const img = r.image
         ? '<img src="' + esc(r.image) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">'
         : '<span>🍽️</span>';
-      return '<article class="card recipe-card" data-action="open-recipe" data-id="' + esc(r.id) + '" tabindex="0" role="button" aria-label="' + esc(r.title) + '">' +
+      const inSh = inShopping(r.id);
+      return '<article class="card recipe-card' + (inSh ? " in-shopping" : "") + '" data-action="open-recipe" data-id="' + esc(r.id) + '" tabindex="0" role="button" aria-label="' + esc(r.title) + '">' +
         '<div class="thumb">' + img + "</div>" +
+        '<button type="button" class="shop-toggle' + (inSh ? " in" : "") + '" data-action="shop-toggle" data-id="' + esc(r.id) + '" aria-pressed="' + inSh + '" title="' + (inSh ? "Remove from shopping list" : "Add to shopping list") + '">' + (inSh ? "\u2713 Added" : "\uD83D\uDED2 Shop") + "</button>" +
         '<div class="rc-body"><h3>' + esc(r.title) + "</h3>" +
         (meta ? '<p class="rc-meta">' + esc(meta) + "</p>" : "") +
         (r.description ? '<p class="rc-desc">' + esc(r.description) + "</p>" : "") +
@@ -602,6 +811,9 @@
       ((r.ingredients || []).length ? "<h2>Ingredients</h2><ul class='ing-list'>" + r.ingredients.map(i => "<li>" + esc(i) + "</li>").join("") + "</ul>" : "") +
       ((r.instructions || []).length ? "<h2>Instructions</h2><ol class='ins-list'>" + r.instructions.map(s => "<li>" + esc(s) + "</li>").join("") + "</ol>" : "") +
       '<div class="detail-actions no-print">' +
+      (inShopping(r.id)
+        ? '<button class="btn" data-action="shop-toggle" data-id="' + esc(r.id) + '">\u2713 In shopping list \u2014 remove</button>'
+        : '<button class="btn" data-action="shop-toggle" data-id="' + esc(r.id) + '">\uD83D\uDED2 Add to shopping list</button>') +
       '<button class="btn btn-primary" data-action="edit" data-id="' + esc(r.id) + '">✏️ Edit</button>' +
       '<button class="btn" data-action="print">🖨 Print</button>' +
       '<button class="btn btn-danger" data-action="delete" data-id="' + esc(r.id) + '">🗑 Delete</button>' +
@@ -694,6 +906,22 @@
     else if (a === "print"){ window.print(); }
     else if (a === "cat"){ state.category = el.dataset.cat || null; render(); }
     else if (a === "open-import"){ openImportDialog(); }
+    else if (a === "shopping"){ state.view = "shopping"; render(); window.scrollTo({ top: 0 }); }
+    else if (a === "shop-toggle"){ toggleShopping(el.dataset.id); render(); }
+    else if (a === "shop-remove"){ removeShopping(el.dataset.id); render(); }
+    else if (a === "shop-check"){
+      const key = el.dataset.key;
+      const on = el.checked;
+      const i = checkedItems.indexOf(key);
+      if (on && i < 0) checkedItems.push(key);
+      if (!on && i >= 0) checkedItems.splice(i, 1);
+      saveChecked();
+      const row = el.closest(".sh-item");
+      if (row) row.classList.toggle("done", on);
+      updateShoppingCount();
+    }
+    else if (a === "shop-uncheck"){ checkedItems = []; saveChecked(); render(); }
+    else if (a === "shop-clear"){ if (confirm("Clear the whole shopping list?")){ clearShopping(); state.view = "list"; render(); } }
   });
 
   document.body.addEventListener("keydown", (e) => {
