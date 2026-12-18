@@ -345,6 +345,7 @@
   /* ---------- state ---------- */
   const STORE_KEY = "family-recipes:v1";
   const app = document.getElementById("app");
+  let tombstones = {};   // ids we deleted locally, so sync can propagate the delete
   let recipes = load();
   const state = { view: "list", id: null, search: "", category: null };
   let draftId = null;   // recipe id being edited, or null when creating
@@ -400,7 +401,6 @@
   function idsForDateSet(keys){ const ids = []; (keys || []).forEach(k => { (plan[k] || []).forEach(id => { if (byId(id)) ids.push(id); }); }); return ids; }
   function planPlannedCount(keys){ return idsForDateSet(keys).length; }
 
-  let tombstones = {};   // ids we deleted locally, so sync can propagate the delete
   function load(){
     let raw = null;
     try { raw = JSON.parse(localStorage.getItem(STORE_KEY)); } catch { raw = null; }
