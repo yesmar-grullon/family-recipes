@@ -146,6 +146,12 @@
   @keyframes spin{to{transform:rotate(360deg)}}
   .divider{display:flex; align-items:center; gap:10px; color:var(--muted); font-size:13px; margin:20px 0 0}
   .divider::before,.divider::after{content:""; flex:1; height:1px; background:var(--line)}
+  .sync-btn{cursor:pointer;font-weight:600;font-size:13px;color:var(--muted);background:none;border:none;padding:2px 8px;border-radius:6px;font-family:inherit}
+  .sync-btn:hover{background:var(--accent-soft);color:var(--accent-dark)}
+  .sync-btn.ok{color:#4c6134}
+  .sync-btn.err{color:var(--danger)}
+  .sync-code{font-size:26px;font-weight:800;letter-spacing:4px;text-align:center;background:var(--accent-soft);border-radius:12px;padding:14px;margin:12px 0 4px;font-family:ui-monospace,Consolas,monospace;color:var(--accent-dark)}
+  .code-actions{display:flex;gap:8px;justify-content:center}
   @media print{
     header, footer, .back, .detail-actions, .no-print{display:none !important}
     body{background:#fff}
@@ -168,6 +174,7 @@
 
 <footer>
   <span id="countLabel"></span>
+  <button class="sync-btn no-print" id="syncStatus" title="Family sync">☁ Sync</button>
   <span class="no-print" style="flex:1"></span>
   <button class="flink" id="exportBtn">Export backup</button>
   <span class="no-print">·</span>
@@ -191,6 +198,39 @@
   </div>
 </dialog>
 
+<dialog id="syncDialog">
+  <h2>Family sync</h2>
+  <p class="sub">Sync keeps the same cookbook on every device. Each person enters the family code once on their own device, and after that recipes stay in sync automatically.</p>
+  <div id="syncSetupPane">
+    <label for="syncCodeInput">Enter your family code</label>
+    <div style="display:flex;gap:8px">
+      <input id="syncCodeInput" placeholder="e.g. K7PQ-4ZWX" style="text-transform:uppercase" spellcheck="false" autocomplete="off">
+      <button class="btn btn-primary" id="syncConnectInputBtn">Connect</button>
+    </div>
+    <div class="divider">or create a new one (first device)</div>
+    <button class="btn" id="syncGenBtn" style="width:100%">✨ Generate a family code</button>
+    <div id="syncGenPane" hidden>
+      <p class="sync-code" id="syncGenCode"></p>
+      <p class="sub" style="margin:4px 0 12px">Share this code with your family. Each person enters it once on their own device.</p>
+      <div class="code-actions">
+        <button class="btn" id="syncCopyBtn">Copy code</button>
+        <button class="btn btn-primary" id="syncConnectBtn">Connect &amp; sync</button>
+      </div>
+    </div>
+    <p class="import-status" id="syncStatusMsg" role="status"></p>
+    <div class="dialog-actions"><button class="btn" id="syncCloseBtn">Close</button></div>
+  </div>
+  <div id="syncManagedPane" hidden>
+    <p id="syncManagedInfo" style="margin:0 0 14px"></p>
+    <div class="dialog-actions" style="justify-content:flex-start">
+      <button class="btn btn-primary" id="syncNowBtn">☁ Sync now</button>
+      <button class="btn" id="syncChangeCodeBtn">Change code</button>
+      <button class="btn btn-danger" id="syncDisconnectBtn">Disconnect this device</button>
+    </div>
+    <p class="import-status" id="syncManagedMsg" role="status"></p>
+  </div>
+</dialog>
+
 <script>
 (function(){
   "use strict";
@@ -203,11 +243,18 @@
   let draftId = null;   // recipe id being edited, or null when creating
   let importedFrom = null;
 
+  let tombstones = {};   // ids we deleted locally, so sync can propagate the delete
   function load(){
-    try { const raw = JSON.parse(localStorage.getItem(STORE_KEY)); return Array.isArray(raw) ? raw : []; }
-    catch { return []; }
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(STORE_KEY)); } catch { raw = null; }
+    if (Array.isArray(raw)) return raw;
+    if (raw && typeof raw === "object"){
+      tombstones = raw.tombstones || {};
+      return Array.isArray(raw.recipes) ? raw.recipes : [];
+    }
+    return [];
   }
-  function save(){ localStorage.setItem(STORE_KEY, JSON.stringify(recipes)); }
+  function save(){ localStorage.setItem(STORE_KEY, JSON.stringify({ recipes, tombstones })); }
   function uid(){ return (crypto.randomUUID ? crypto.randomUUID() : "id-" + Date.now() + "-" + Math.random().toString(36).slice(2)); }
   function esc(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
   function byId(id){ return recipes.find(r => r.id === id) || null; }
@@ -589,6 +636,7 @@
       draftId = null; importedFrom = null;
       state.view = "detail"; state.id = rec.id;
       render();
+      scheduleSync();
       window.scrollTo({ top: 0 });
     });
   }
@@ -606,9 +654,11 @@
       const r = byId(el.dataset.id);
       if (r && confirm('Delete "' + r.title + '"? This can\'t be undone.')){
         recipes = recipes.filter(x => x.id !== r.id);
+        tombstones[r.id] = new Date().toISOString();
         save();
         state.view = "list";
         render();
+        scheduleSync();
       }
     }
     else if (a === "print"){ window.print(); }
@@ -702,6 +752,7 @@
         }
         save(); render();
         alert("Backup restored: " + added + " added, " + updated + " updated.");
+        scheduleSync();
       } catch (err){
         alert("Couldn't restore that file: " + err.message);
       }
@@ -709,7 +760,195 @@
     reader.readAsText(file);
   });
 
+  /* ---------- family sync (Supabase) ---------- */
+  const SYNC_DEFAULTS = { url: "https://vzztiypmkeeyvgowdrbg.supabase.co", anonKey: "sb_publishable_KwjAqOGAhzfgv3eN8EqSkQ_J9OZwtDP" };
+  const SYNC_CFG_KEY = "family-recipes:sync";
+  let syncState = { status: "idle", lastAt: null, error: null };
+  let syncTimer = null;
+  let syncing = false;
+
+  function getSyncCfg(){ try { return JSON.parse(localStorage.getItem(SYNC_CFG_KEY)) || null; } catch { return null; } }
+  function setSyncCfg(c){ localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(c)); }
+
+  function renderSyncStatus(){
+    const el = document.getElementById("syncStatus");
+    if (!el) return;
+    const cfg = getSyncCfg();
+    if (!cfg || !cfg.familyKey){ el.textContent = "☁ Sync off"; el.className = "sync-btn no-print"; el.title = "Connect this device to family sync"; return; }
+    let txt, cls = "sync-btn no-print";
+    if (syncState.status === "syncing") txt = "☁ Syncing…";
+    else if (syncState.status === "error"){ txt = "⚠ Sync problem — tap to retry"; cls += " err"; }
+    else if (syncState.lastAt){
+      const mins = Math.max(0, Math.round((Date.now() - new Date(syncState.lastAt).getTime()) / 60000));
+      txt = "☁ Synced " + (mins < 1 ? "just now" : mins + " min ago");
+      cls += " ok";
+    } else txt = "☁ Connected — tap to sync";
+    el.textContent = txt; el.className = cls; el.title = "Family sync";
+  }
+
+  function friendlySyncError(status, body){
+    if (status === 401) return "The family code was rejected. Make sure it matches the code used on your other devices.");
+    if (status === 410 || /paused/i.test(body)) return "The Supabase project is paused (free projects pause after a week of inactivity). Visit supabase.com and open the project once to wake it up, then sync again.";
+    return body || "Sync failed (HTTP " + status + ")";
+  }
+
+  async function supaFetch(path, opts){
+    opts = opts || {};
+    const cfg = getSyncCfg();
+    return fetch(cfg.url + path, {
+      method: opts.method || "GET",
+      headers: Object.assign({
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + cfg.anonKey,
+        "apikey": cfg.anonKey,
+        "x-family-key": cfg.familyKey,
+      }, opts.headers || {}),
+      body: opts.body,
+    });
+  }
+
+  function ts(v){ const n = Date.parse(v); return isNaN(n) ? 0 : n; }
+
+  async function doSync(){
+    const cfg = getSyncCfg();
+    if (!cfg || !cfg.familyKey || !cfg.url || !cfg.anonKey) return;
+    if (syncing) return;
+    syncing = true;
+    syncState.status = "syncing"; syncState.error = null;
+    renderSyncStatus();
+    try {
+      const now = new Date().toISOString();
+      // Push local recipes + delete-tombstones, then pull back the merged family set (single call).
+      // The family code is passed as p_code; the database enforces that only this code can read/write.
+      const payload = recipes.map(r => ({ id: r.id, data: r, deleted: false, updated_at: r.updatedAt || now }))
+        .concat(Object.keys(tombstones).map(id => ({ id, data: {}, deleted: true, updated_at: tombstones[id] })));
+      const res = await supaFetch("/rest/v1/rpc/sync", {
+        method: "POST",
+        body: JSON.stringify({ p_code: cfg.familyKey, p_payload: payload }),
+      });
+      if (!res.ok) throw new Error(friendlySyncError(res.status, (await res.text()).slice(0, 300)));
+      const result = await res.json();
+      if (result && result.error) throw new Error(result.error);
+      const rows = result.recipes || [];
+      let changed = false;
+      for (const row of rows){
+        const local = recipes.find(r => r.id === row.id);
+        if (row.deleted){
+          if (local && (!local.updatedAt || ts(row.updated_at) > ts(local.updatedAt))){
+            recipes = recipes.filter(r => r.id !== row.id);
+            tombstones[row.id] = tombstones[row.id] || row.updated_at;
+            changed = true;
+          }
+          continue;
+        }
+        if (!local || (local.updatedAt && ts(row.updated_at) > ts(local.updatedAt))){
+          const rec = normalizeRecipe(row.data || {});
+          rec.id = row.id;
+          rec.updatedAt = row.updated_at;
+          rec.createdAt = rec.createdAt || row.updated_at;
+          delete tombstones[row.id];
+          const i = recipes.findIndex(r => r.id === row.id);
+          if (i >= 0) recipes[i] = rec; else recipes.unshift(rec);
+          changed = true;
+        }
+      }
+      if (changed) save();
+      syncState = { status: "ok", lastAt: new Date().toISOString(), error: null };
+      const c2 = getSyncCfg(); c2.lastSyncAt = syncState.lastAt; setSyncCfg(c2);
+      if (state.view !== "form") render();
+    } catch (e){
+      syncState = { status: "error", lastAt: null, error: String((e && e.message) || e) };
+    } finally {
+      syncing = false;
+      renderSyncStatus();
+      if (syncDlg.open) openSyncDialog();
+    }
+  }
+
+  function scheduleSync(){
+    const cfg = getSyncCfg();
+    if (!cfg || !cfg.familyKey) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(doSync, 800);
+  }
+
+  const syncDlg = document.getElementById("syncDialog");
+  function openSyncDialog(){
+    const cfg = getSyncCfg();
+    const setup = document.getElementById("syncSetupPane");
+    const managed = document.getElementById("syncManagedPane");
+    if (cfg && cfg.familyKey){
+      setup.hidden = true; managed.hidden = false;
+      const last = cfg.lastSyncAt ? new Date(cfg.lastSyncAt).toLocaleString() : "not yet";
+      document.getElementById("syncManagedInfo").textContent = "Family code: " + cfg.familyKey + "  ·  Last synced: " + last;
+      const m = document.getElementById("syncManagedMsg");
+      if (syncState.status === "error"){ m.textContent = syncState.error; m.className = "import-status err"; }
+      else if (syncState.lastAt){ m.textContent = "Up to date."; m.className = "import-status ok"; }
+      else { m.textContent = ""; m.className = "import-status"; }
+    } else {
+      setup.hidden = false; managed.hidden = true;
+      document.getElementById("syncGenPane").hidden = true;
+      document.getElementById("syncCodeInput").value = "";
+      const m = document.getElementById("syncStatusMsg");
+      m.textContent = ""; m.className = "import-status";
+    }
+    syncDlg.showModal();
+  }
+
+  function normCode(s){ return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8); }
+  function connectWithCode(raw){
+    const code = normCode(raw);
+    const m = document.getElementById("syncStatusMsg");
+    if (code.length < 6){ m.textContent = "The family code is 8 characters (e.g. K7PQ-4ZWX)."; m.className = "import-status err"; return; }
+    setSyncCfg({ url: SYNC_DEFAULTS.url, anonKey: SYNC_DEFAULTS.anonKey, familyKey: code.slice(0,4) + "-" + code.slice(4) });
+    m.textContent = "Connecting…"; m.className = "import-status";
+    doSync();
+    if (!syncDlg.open) openSyncDialog();
+  }
+
+  document.getElementById("syncGenBtn").addEventListener("click", () => {
+    const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    const a = new Uint8Array(8); crypto.getRandomValues(a);
+    let code = "";
+    for (const b of a) code += chars[b % chars.length];
+    code = code.slice(0,4) + "-" + code.slice(4);
+    document.getElementById("syncGenCode").textContent = code;
+    document.getElementById("syncGenPane").hidden = false;
+    const m = document.getElementById("syncStatusMsg");
+    m.textContent = "Share this code with your family. Each person enters it once on their own device.";
+    m.className = "import-status";
+  });
+  document.getElementById("syncCopyBtn").addEventListener("click", () => {
+    const code = document.getElementById("syncGenCode").textContent;
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(code).then(() => alert("Code copied — send it to your family."), () => prompt("Copy the code:", code));
+    } else prompt("Copy the code:", code);
+  });
+  document.getElementById("syncConnectBtn").addEventListener("click", () => connectWithCode(document.getElementById("syncGenCode").textContent));
+  document.getElementById("syncConnectInputBtn").addEventListener("click", () => connectWithCode(document.getElementById("syncCodeInput").value));
+  document.getElementById("syncCodeInput").addEventListener("keydown", e => { if (e.key === "Enter") connectWithCode(document.getElementById("syncCodeInput").value); });
+  document.getElementById("syncCloseBtn").addEventListener("click", () => syncDlg.close());
+  document.getElementById("syncNowBtn").addEventListener("click", () => doSync());
+  document.getElementById("syncChangeCodeBtn").addEventListener("click", () => {
+    const cfg = getSyncCfg();
+    if (confirm("Change the family code? Other devices will need to enter the new code to stay connected.")){
+      setSyncCfg({ url: cfg.url, anonKey: cfg.anonKey, familyKey: null, lastSyncAt: cfg.lastSyncAt });
+      openSyncDialog();
+    }
+  });
+  document.getElementById("syncDisconnectBtn").addEventListener("click", () => {
+    if (confirm("Disconnect this device from family sync? Recipes stay on this device and in the cloud; only automatic syncing stops.")){
+      localStorage.removeItem(SYNC_CFG_KEY);
+      syncState = { status: "idle", lastAt: null, error: null };
+      syncDlg.close(); renderSyncStatus();
+    }
+  });
+  document.getElementById("syncStatus").addEventListener("click", openSyncDialog);
+  syncDlg.addEventListener("click", e => { if (e.target === syncDlg) syncDlg.close(); });
+
   render();
+  renderSyncStatus();
+  { const cfg = getSyncCfg(); if (cfg && cfg.familyKey && SYNC_DEFAULTS.url) doSync(); }
 })();
 </script>
 </body>
