@@ -817,7 +817,7 @@
   }
 
   function friendlySyncError(status, body){
-    if (status === 401) return "The family code was rejected. Make sure it matches the code used on your other devices.");
+    if (status === 401) return "The family code was rejected. Make sure it matches the code used on your other devices.";
     if (status === 410 || /paused/i.test(body)) return "The Supabase project is paused (free projects pause after a week of inactivity). Visit supabase.com and open the project once to wake it up, then sync again.";
     return body || "Sync failed (HTTP " + status + ")";
   }
