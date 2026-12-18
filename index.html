@@ -170,7 +170,7 @@
   <button class="btn btn-primary" data-action="add-recipe">＋ Add recipe</button>
 </header>
 
-<main id="app" aria-live="polite"></main>
+<main id="app" aria-live="polite"><noscript><div class="card empty"><div class="big">🍳</div><h2>JavaScript is off</h2><p>This app needs JavaScript to be turned on. Please enable it in your browser settings and reload the page.</p></div></noscript></main>
 
 <footer>
   <span id="countLabel"></span>
@@ -232,6 +232,36 @@
 </dialog>
 
 <script>
+/* Boot monitor — plain ES5 so it runs even on older browsers, and still works if the main
+   app script fails to load. It turns a silent "blank page" into a readable message and
+   captures the exact error so it can be diagnosed. */
+(function(){
+  function esc(s){ return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
+  window.__frOk = false;
+  window.__frErr = "";
+  window.__frFatal = function(msg){
+    try {
+      var el = document.getElementById("app");
+      if (!el) return;
+      el.innerHTML =
+        '<div class="card empty"><div class="big">\u26A0\uFE0F</div>' +
+        "<h2>The app couldn\u2019t start on this device</h2>" +
+        "<p>This usually means the browser is outdated or JavaScript is blocked. Please try the latest version of <b>Chrome</b>, <b>Edge</b>, <b>Safari</b>, or <b>Firefox</b>.</p>" +
+        "<p class=\"sub\">Details to send to the person who set up this app:</p>" +
+        '<p class="import-status err" style="white-space:pre-wrap">' + esc(msg) + "</p></div>";
+    } catch (e) {}
+  };
+  window.onerror = function(m, s, l){
+    if (!window.__frOk) { window.__frErr = String(m) + (l ? " (line " + l + ")" : ""); }
+    else { try { console.error("Family Recipes error: " + m + (l ? " (line " + l + ")" : "")); } catch (e) {} }
+    return false;
+  };
+  setTimeout(function(){
+    if (!window.__frOk) { window.__frFatal(window.__frErr || "The app's main script did not finish. The browser may be too old, or a script error occurred."); }
+  }, 500);
+})();
+</script>
+<script>
 (function(){
   "use strict";
 
@@ -256,7 +286,7 @@
   }
   function save(){ localStorage.setItem(STORE_KEY, JSON.stringify({ recipes, tombstones })); }
   function uid(){ return (crypto.randomUUID ? crypto.randomUUID() : "id-" + Date.now() + "-" + Math.random().toString(36).slice(2)); }
-  function esc(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
   function byId(id){ return recipes.find(r => r.id === id) || null; }
 
   function normalizeRecipe(raw){
@@ -946,9 +976,14 @@
   document.getElementById("syncStatus").addEventListener("click", openSyncDialog);
   syncDlg.addEventListener("click", e => { if (e.target === syncDlg) syncDlg.close(); });
 
-  render();
-  renderSyncStatus();
-  { const cfg = getSyncCfg(); if (cfg && cfg.familyKey && SYNC_DEFAULTS.url) doSync(); }
+  try {
+    render();
+    window.__frOk = true;   /* core UI rendered — boot OK */
+    renderSyncStatus();
+    { const cfg = getSyncCfg(); if (cfg && cfg.familyKey && SYNC_DEFAULTS.url) doSync(); }
+  } catch (err) {
+    window.__frErr = (err && err.message) ? err.message : String(err);
+  }
 })();
 </script>
 </body>
