@@ -166,14 +166,64 @@
   .sh-chip{display:flex;align-items:center;gap:6px;background:var(--accent-soft);color:var(--accent-dark);border:1px solid #e9d3bf;padding:5px 8px 5px 12px;border-radius:999px;font-size:14px;font-weight:600}
   .sh-chip button{cursor:pointer;border:none;background:none;color:inherit;font:inherit;font-size:16px;line-height:1;padding:0 3px;opacity:.7}
   .sh-chip button:hover{opacity:1}
-  .sh-item{display:flex;align-items:center;gap:12px;padding:11px 2px;border-bottom:1px dashed #f0e9dc}
-  .sh-item:last-child{border-bottom:none}
-  .sh-item input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);cursor:pointer;flex:0 0 auto}
+  .sh-item{display:flex;align-items:center;gap:12px;padding:12px 10px;margin:0 -10px;border-radius:10px;cursor:pointer;transition:background .1s;-webkit-tap-highlight-color:transparent}
+  .sh-item:hover{background:#fbf6ee}
+  .sh-item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .sh-item + .sh-item{box-shadow:inset 0 1px 0 #f0e9dc}
+  .sh-box{width:26px;height:26px;flex:0 0 auto;border:2px solid var(--line);border-radius:8px;background:#fff;display:flex;align-items:center;justify-content:center;color:transparent;font-size:17px;font-weight:800;line-height:1;transition:background .12s,border-color .12s,color .12s}
+  .sh-item.done .sh-box{background:var(--accent);border-color:var(--accent);color:#fff}
   .sh-qty{font-weight:700;min-width:82px;color:var(--ink);flex:0 0 auto;font-variant-numeric:tabular-nums}
   .sh-qty.none{color:var(--muted);font-weight:600;font-size:13px;min-width:60px}
   .sh-name{flex:1;min-width:0;word-break:break-word}
   .sh-from{font-size:12px;color:var(--muted);white-space:nowrap}
   .sh-item.done .sh-name,.sh-item.done .sh-qty{color:var(--muted);text-decoration:line-through}
+  /* Calendar / meal planner */
+  .cal-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .cal-nav{display:flex;align-items:center;gap:8px}
+  .cal-nav .cal-title{font-size:19px;font-weight:700;min-width:180px;text-align:center}
+  .cal-seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--card)}
+  .cal-seg button{border:none;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--muted);padding:6px 15px;border-radius:999px;cursor:pointer}
+  .cal-seg button.active{background:var(--accent);color:#fff}
+  .cal-dow{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-bottom:4px}
+  .cal-dow span{font-size:12px;font-weight:700;color:var(--muted);text-align:center}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+  .cal-grid.week{grid-template-columns:repeat(7,1fr)}
+  .cal-cell{position:relative;background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:104px;padding:8px 8px 10px;cursor:pointer;display:flex;flex-direction:column;gap:6px;transition:border-color .1s,box-shadow .1s}
+  .cal-cell:hover{border-color:#d4c8b4}
+  .cal-cell:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .cal-cell.out{opacity:.42;background:transparent;pointer-events:none}
+  .cal-cell.today{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+  .cal-cell.sel{background:var(--accent-soft);border-color:var(--accent)}
+  .cal-cell .cd{font-size:13px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:5px}
+  .cal-cell.today .cd{color:var(--accent)}
+  .cd .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+  .cal-meals{display:flex;flex-direction:column;gap:4px;overflow:hidden}
+  .meal-chip{font-size:12px;font-weight:600;background:var(--accent-soft);color:var(--accent-dark);border-radius:7px;padding:2px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cal-cell.sel .meal-chip{background:#fff}
+  .cal-cell .addhint{margin-top:auto;font-size:11px;color:var(--muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  @media (max-width:560px){ .cal-cell{min-height:78px;padding:6px 5px 8px} .meal-chip{font-size:11px} .addhint{display:none} .cal-nav .cal-title{min-width:140px;font-size:17px} }
+  .cal-selectbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--accent-soft);border:1px solid #e9d3bf;border-radius:12px;padding:10px 14px;margin-top:14px}
+  .cal-selectbar .cnt{font-weight:700;color:var(--accent-dark)}
+  /* Day view */
+  .day-head{margin-bottom:18px}
+  .day-head h1{margin:0 0 4px;font-size:24px}
+  .day-head .sub{color:var(--muted);font-weight:600}
+  .day-meal{display:flex;align-items:center;gap:12px;padding:13px 2px;border-bottom:1px dashed #f0e9dc}
+  .day-meal:last-child{border-bottom:none}
+  .day-meal .dm-title{flex:1;min-width:0;font-weight:600;word-break:break-word}
+  .day-meal .dm-x{cursor:pointer;border:none;background:none;color:var(--danger);font:inherit;font-size:18px;line-height:1;padding:4px 10px;border-radius:8px}
+  .day-meal .dm-x:hover{background:#fbeee9}
+  .day-empty{padding:20px 0;color:var(--muted);text-align:center}
+  .addmeal-search{width:100%;padding:11px 16px;border:1px solid var(--line);border-radius:999px;font:inherit;background:var(--card);margin:6px 0 12px;color:var(--ink)}
+  .addmeal-search:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+  .addmeal-list{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto}
+  .addmeal-item{display:flex;align-items:center;gap:10px;padding:11px 13px;border:1px solid var(--line);border-radius:10px;cursor:pointer;background:var(--card)}
+  .addmeal-item:hover{border-color:var(--accent);background:#fffdf9}
+  .addmeal-item .am-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+  .addmeal-item .am-p{color:var(--accent);font-weight:800;font-size:18px}
+  .addmeal-item.added{opacity:.5}
+  .addmeal-item.added .am-p{color:#4c6134}
+  .addmeal-none{color:var(--muted);padding:14px 0;text-align:center}
   .sh-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
   .sh-empty{text-align:center;padding:40px 20px;color:var(--muted)}
   .sh-empty .big{font-size:48px;margin-bottom:10px}
@@ -193,6 +243,7 @@
   <div class="spacer"></div>
   <button class="btn" data-action="open-import">⬇ Import</button>
   <button class="btn btn-primary" data-action="add-recipe">＋ Add recipe</button>
+  <button class="btn" data-action="calendar" aria-label="Meal planner">&#128197; Planner</button>
   <button class="btn" data-action="shopping" id="shoppingBtn" aria-label="Shopping list">&#128722; Shopping list<span class="badge" id="shoppingBadge" hidden>0</span></button>
 </header>
 
@@ -305,6 +356,50 @@
   let shopping = loadShopping();     // array of recipe ids, in the order selected
   let checkedItems = loadChecked();  // array of item keys that are checked off
 
+  /* ---------- meal planner (calendar) ---------- */
+  const PLAN_KEY = "family-recipes:mealplan";
+  const PLAN_BASE_KEY = "family-recipes:mealplan-base";
+  const CAL_KEY = "family-recipes:calendar-ui";
+  let plan = loadPlan();          // { "YYYY-MM-DD": [recipeId, ...] }
+  let planBase = loadPlanBase();  // last known server updated_at (for conflict-safe sync)
+  let calAnchor = loadCalAnchor();
+  let calView = loadCalView();    // "month" | "week"
+  let calSelected = [];           // transient: dates selected for a custom shopping list
+  let planRange = null;           // { from, to, keys, label } for the planlist view
+  let plChecked = [];             // checked-off item keys for the current planlist
+  let planSyncState = { status: "idle", error: null };
+
+  function loadPlan(){ try{ const o = JSON.parse(localStorage.getItem(PLAN_KEY)); return (o && typeof o === "object") ? o : {}; }catch(e){ return {}; } }
+  function savePlan(){ try{ localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); }catch(e){} }
+  function loadPlanBase(){ try{ return localStorage.getItem(PLAN_BASE_KEY) || null; }catch(e){ return null; } }
+  function savePlanBase(v){ try{ v ? localStorage.setItem(PLAN_BASE_KEY, v) : localStorage.removeItem(PLAN_BASE_KEY); }catch(e){} }
+  function loadCalAnchor(){ try{ const v = localStorage.getItem(CAL_KEY); if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v; }catch(e){} return dateKey(new Date()); }
+  function loadCalView(){ try{ const v = JSON.parse(localStorage.getItem(CAL_KEY + "-view")); if (v === "week" || v === "month") return v; }catch(e){} return "month"; }
+  function saveCalUi(){ try{ localStorage.setItem(CAL_KEY, calAnchor); localStorage.setItem(CAL_KEY + "-view", calView); }catch(e){} }
+  function addMeal(k, id){ if(!plan[k]) plan[k]=[]; if(plan[k].indexOf(id) < 0) plan[k].push(id); savePlan(); schedulePlanSync(); }
+  function removeMeal(k, id){ if(plan[k]){ plan[k] = plan[k].filter(x => x !== id); if(!plan[k].length) delete plan[k]; } savePlan(); schedulePlanSync(); }
+  function clearDay(k){ if(plan[k]){ delete plan[k]; savePlan(); schedulePlanSync(); } }
+
+  /* ---------- date helpers (local-time, timezone-safe) ---------- */
+  function pad2(n){ return String(n).padStart(2, "0"); }
+  function dateKey(d){ return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+  function parseKey(k){ const p = String(k).split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+  function addDays(d, n){ const x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; }
+  function startOfWeek(d){ const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const dow = (x.getDay() + 6) % 7; x.setDate(x.getDate() - dow); return x; }
+  function todayKey(){ return dateKey(new Date()); }
+  function fmtLongDate(k){ return parseKey(k).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }); }
+  function fmtShortDate(k){ return parseKey(k).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }); }
+  function monthLabel(d){ return d.toLocaleDateString(undefined, { month: "long", year: "numeric" }); }
+  function weekLabel(a, b){
+    const sameY = a.getFullYear() === b.getFullYear();
+    const s = a.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    const e = b.toLocaleDateString(undefined, sameY ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
+    return s + " \u2013 " + e + ", " + b.getFullYear();
+  }
+  function keysInRange(from, to){ const out = []; let d = parseKey(from); const end = parseKey(to); let guard = 0; while (d <= end && guard++ < 400){ out.push(dateKey(d)); d = addDays(d, 1); } return out; }
+  function idsForDateSet(keys){ const ids = []; (keys || []).forEach(k => { (plan[k] || []).forEach(id => { if (byId(id)) ids.push(id); }); }); return ids; }
+  function planPlannedCount(keys){ return idsForDateSet(keys).length; }
+
   let tombstones = {};   // ids we deleted locally, so sync can propagate the delete
   function load(){
     let raw = null;
@@ -413,9 +508,9 @@
     }
     return String(Math.round(n * 100) / 100);
   }
-  function buildShoppingList(){
+  function buildListFromIds(idList){
     const map = new Map();
-    shopping.forEach(id => {
+    (idList || []).forEach(id => {
       const r = byId(id); if (!r) return;
       (r.ingredients || []).forEach(line => {
         const p = parseIngredient(line);
@@ -437,6 +532,7 @@
       return (a.name || "").localeCompare(b.name || "");
     });
   }
+  function buildShoppingList(){ return buildListFromIds(shopping); }
   function itemKey(it){ return (it.unit ? "u:" + it.unit + "|" : "n|") + normName(it.name); }
   function updateShoppingCount(){
     const cnt = document.querySelector(".sh-count"); if (!cnt) return;
@@ -469,8 +565,8 @@
         const unitTxt = it.unit ? " " + esc(it.unit) : "";
         const qtyCls = it.hasQty ? "" : " none";
         const from = it.count > 1 ? '<span class="sh-from">in ' + it.count + " recipes</span>" : (it.noQty ? '<span class="sh-from">to taste</span>' : "");
-        return '<div class="sh-item' + (done ? " done" : "") + '">' +
-          '<input type="checkbox" ' + (done ? "checked" : "") + ' data-action="shop-check" data-key="' + esc(key) + '" aria-label="' + esc(it.name) + '">' +
+        return '<div class="sh-item' + (done ? " done" : "") + '" data-action="shop-check" data-key="' + esc(key) + '" role="checkbox" aria-checked="' + (done ? "true" : "false") + '" tabindex="0" aria-label="' + esc(it.name) + '">' +
+          '<span class="sh-box" aria-hidden="true">\u2713</span>' +
           '<span class="sh-qty' + qtyCls + '">' + qty + unitTxt + "</span>" +
           '<span class="sh-name">' + esc(it.name) + "</span>" + from + "</div>";
       }).join("");
@@ -489,6 +585,192 @@
       '<button class="btn btn-primary" data-action="print">\uD83D\uDCC8 Print list</button>' +
       '<button class="btn" data-action="shop-uncheck">\u21BA Reset checkmarks</button>' +
       '<button class="btn btn-danger" data-action="shop-clear">\uD83D\uDDDD Clear list</button>' +
+      "</div>";
+  }
+
+  /* ---------- calendar / meal planner views ---------- */
+  const PLCHECK_KEY = "family-recipes:planlist-checked";
+  let daySearch = "";   // in-day meal-picker search text
+  let selectMode = false; // calendar: tap a day to select it (shopping) vs. open it
+
+  function plRangeKey(){ return planRange ? (planRange.from + "~" + planRange.to) : "current"; }
+  function loadPlChecked(rangeKey){ try{ const o = JSON.parse(localStorage.getItem(PLCHECK_KEY)) || {}; return (o && Array.isArray(o[rangeKey])) ? o[rangeKey] : []; }catch(e){ return []; } }
+  function savePlChecked(){ let o; try{ o = JSON.parse(localStorage.getItem(PLCHECK_KEY)) || {}; }catch(e){ o = {}; } o[plRangeKey()] = plChecked; try{ localStorage.setItem(PLCHECK_KEY, JSON.stringify(o)); }catch(e){} }
+
+  function plCountText(list){
+    const total = list.length;
+    const done = list.filter(it => plChecked.indexOf(itemKey(it)) >= 0).length;
+    return total + " item" + (total === 1 ? "" : "s") + (done ? " \u00B7 " + done + " checked off" : "");
+  }
+  function updatePlCount(){
+    const el = document.getElementById("plCount"); if (!el) return;
+    el.textContent = planRange ? plCountText(buildListFromIds(idsForDateSet(planRange.keys))) : "";
+  }
+
+  function selectionBarHtml(){
+    const n = calSelected.length;
+    return '<div class="cal-selectbar no-print">' +
+      '<span><span class="cnt">' + n + " day" + (n === 1 ? "" : "s") + " selected</span></span>" +
+      '<button class="btn btn-sm btn-primary" data-action="pl-selected">&#128722; Create shopping list</button>' +
+      '<button class="btn btn-sm" data-action="pl-clearsel">Clear</button>' +
+      "</div>";
+  }
+
+  function monthGrid(anchor, today){
+    const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+    const start = startOfWeek(first);
+    let cells = "";
+    for (let i = 0; i < 42; i++){
+      const d = addDays(start, i);
+      const k = dateKey(d);
+      const out = (d.getMonth() !== anchor.getMonth());
+      if (out){ cells += '<div class="cal-cell out" aria-hidden="true"></div>'; continue; }
+      const ids = plan[k] || [];
+      const isToday = (k === today);
+      const isSel = calSelected.indexOf(k) >= 0;
+      const shown = ids.slice(0, 2).map(id => { const r = byId(id); return '<span class="meal-chip">' + esc(r ? r.title : "") + "</span>"; }).join("");
+      const more = ids.length > 2 ? '<span class="meal-chip">+' + (ids.length - 2) + " more</span>" : "";
+      const hint = selectMode ? (isSel ? "\u2713 selected" : "tap to select") : (ids.length ? (ids.length + " meal" + (ids.length === 1 ? "" : "s")) : "+ Add");
+      cells += '<div class="cal-cell' + (isToday ? " today" : "") + (isSel ? " sel" : "") + '" data-action="' + (selectMode ? "select-day" : "open-day") + '" data-date="' + k + '" tabindex="0" role="button" aria-label="' + esc(fmtLongDate(k)) + '">' +
+        '<span class="cd">' + d.getDate() + (ids.length ? '<span class="dot"></span>' : "") + "</span>" +
+        '<span class="cal-meals">' + shown + more + "</span>" +
+        '<span class="addhint">' + esc(hint) + "</span></div>";
+    }
+    const dow = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(w => "<span>" + w + "</span>").join("");
+    return '<div class="cal-dow">' + dow + '</div><div class="cal-grid">' + cells + "</div>";
+  }
+
+  function weekGrid(anchor, today){
+    const ws = startOfWeek(anchor);
+    let cells = "";
+    for (let i = 0; i < 7; i++){
+      const d = addDays(ws, i);
+      const k = dateKey(d);
+      const ids = plan[k] || [];
+      const isToday = (k === today);
+      const isSel = calSelected.indexOf(k) >= 0;
+      const chips = ids.map(id => { const r = byId(id); return '<span class="meal-chip">' + esc(r ? r.title : "") + "</span>"; }).join("");
+      const hint = selectMode ? (isSel ? "\u2713 selected" : "tap to select") : (ids.length ? (ids.length + " meal" + (ids.length === 1 ? "" : "s")) : "+ Add");
+      cells += '<div class="cal-cell' + (isToday ? " today" : "") + (isSel ? " sel" : "") + '" data-action="' + (selectMode ? "select-day" : "open-day") + '" data-date="' + k + '" tabindex="0" role="button" aria-label="' + esc(fmtLongDate(k)) + '">' +
+        '<span class="cd">' + d.toLocaleDateString(undefined, { weekday: "short" }) + " " + d.getDate() + (ids.length ? '<span class="dot"></span>' : "") + "</span>" +
+        '<span class="cal-meals">' + chips + "</span>" +
+        '<span class="addhint">' + esc(hint) + "</span></div>";
+    }
+    return '<div class="cal-grid week">' + cells + "</div>";
+  }
+
+  function calendarHtml(){
+    const anchor = parseKey(calAnchor);
+    const today = todayKey();
+    const title = (calView === "week") ? weekLabel(startOfWeek(anchor), addDays(startOfWeek(anchor), 6)) : monthLabel(anchor);
+    const cfgNow = getSyncCfg();
+    let note = "";
+    if (!cfgNow || !cfgNow.familyKey){
+      note = '<div style="background:#f6f1e8;border:1px solid #eadfca;border-radius:10px;padding:9px 13px;font-size:13px;color:var(--muted);margin-bottom:14px">This calendar is saved on this device. Connect <b>&#9729; Sync</b> in the bottom bar (and run the one-time database step) to share it with your family.</div>';
+    } else if (planSyncState.status === "error"){
+      note = '<div style="background:#fbeee9;border:1px solid #eecdc2;border-radius:10px;padding:9px 13px;font-size:13px;color:#8a4a3a;margin-bottom:14px">Calendar sync paused (' + esc(planSyncState.error || "error") + '). Changes are saved on this device and will sync once it works again.</div>';
+    }
+    let html = '<div class="back no-print"><button class="btn btn-sm" data-action="cal-back">\u2190 Back to recipes</button></div>' + note;
+    html += '<div class="cal-toolbar">' +
+      '<div class="cal-nav">' +
+        '<button class="btn btn-sm" data-action="cal-prev" aria-label="Previous">\u2039</button>' +
+        '<span class="cal-title">' + esc(title) + "</span>" +
+        '<button class="btn btn-sm" data-action="cal-next" aria-label="Next">\u203A</button>' +
+        '<button class="btn btn-sm" data-action="cal-today">Today</button>' +
+      "</div>" +
+      '<span class="cal-seg">' +
+        '<button data-action="cal-view" data-v="week"' + (calView === "week" ? ' class="active"' : "") + ">Week</button>" +
+        '<button data-action="cal-view" data-v="month"' + (calView === "month" ? ' class="active"' : "") + ">Month</button>" +
+      "</span>" +
+    "</div>";
+    html += (calView === "week") ? weekGrid(anchor, today) : monthGrid(anchor, today);
+    html += '<div class="sh-actions no-print" style="margin-top:14px">' +
+      '<button class="btn' + (selectMode ? " btn-primary" : "") + '" data-action="pl-sel-toggle">' + (selectMode ? "\u2713 Selecting days \u2014 tap days above" : "Select days to shop") + "</button>" +
+      '<button class="btn' + (selectMode ? "" : " btn-primary") + '" data-action="pl-range" data-range="' + calView + '">\uD83D\uDED2 Shop this ' + (calView === "week" ? "week" : "month") + "</button>" +
+    "</div>";
+    if (calSelected.length) html += selectionBarHtml();
+    return html;
+  }
+
+  function dayMealListHtml(k, q){
+    q = (q || "").toLowerCase();
+    const all = recipes.slice().sort((a, b) => a.title.localeCompare(b.title));
+    const matches = q ? all.filter(r => r.title.toLowerCase().includes(q) || (r.ingredients || []).join(" ").toLowerCase().includes(q)) : all;
+    return matches.map(r => {
+      const added = (plan[k] || []).indexOf(r.id) >= 0;
+      return '<div class="addmeal-item' + (added ? " added" : "") + '" data-action="meal-add" data-date="' + k + '" data-id="' + esc(r.id) + '">' +
+        '<span class="am-t">' + esc(r.title) + "</span>" +
+        '<span class="am-p">' + (added ? "\u2713" : "+") + "</span></div>";
+    }).join("") || '<div class="addmeal-none">No recipes match.</div>';
+  }
+
+  function dayHtml(k){
+    const ids = (plan[k] || []).filter(id => byId(id));
+    const meals = ids.map(id => {
+      const r = byId(id);
+      return '<div class="day-meal">' +
+        '<span class="dm-title">' + esc(r.title) + "</span>" +
+        '<button class="dm-x" data-action="meal-remove" data-date="' + k + '" data-id="' + esc(id) + '" aria-label="Remove" title="Remove">\u00D7</button></div>';
+    }).join("");
+    const mealBlock = ids.length ? meals : '<div class="day-empty">No meals planned for this day yet. Add one below.</div>';
+    const actions = ids.length
+      ? '<div class="sh-actions" style="border:none;margin-top:16px;padding-top:0">' +
+        '<button class="btn btn-primary" data-action="pl-day" data-date="' + k + '">\uD83D\uDED2 Shop this day</button>' +
+        '<button class="btn btn-danger" data-action="day-clear" data-date="' + k + '">Clear day</button></div>'
+      : "";
+    const addBlock = recipes.length
+      ? '<input class="addmeal-search" type="search" placeholder="Search your recipes\u2026" value="' + esc(daySearch || "") + '" data-role="daymeal-search" aria-label="Search recipes to add">' +
+        '<div class="addmeal-list" id="addmealList">' + dayMealListHtml(k, daySearch) + "</div>"
+      : '<p style="color:var(--muted);margin:0">You don\'t have any recipes yet. Add or import one first, then plan it here.</p>';
+    return '<div class="back no-print"><button class="btn btn-sm" data-action="cal-back">\u2190 Back to calendar</button></div>' +
+      '<div class="day-head"><h1>' + esc(fmtLongDate(k)) + "</h1>" +
+      (k === todayKey() ? '<div class="sub">Today</div>' : "") + "</div>" +
+      '<div class="card" style="padding:18px 20px 20px">' +
+        '<h2 style="margin:0 0 8px;font-size:17px">Planned meals</h2>' +
+        mealBlock + actions +
+      "</div>" +
+      '<div class="card" style="padding:18px 20px 20px;margin-top:16px">' +
+        '<h2 style="margin:0 0 6px;font-size:17px">Add a meal</h2>' +
+        addBlock +
+      "</div>";
+  }
+
+  function planlistHtml(){
+    const ids = idsForDateSet(planRange.keys);
+    if (!ids.length){
+      return '<div class="back no-print"><button class="btn btn-sm" data-action="cal-back">\u2190 Back to calendar</button></div>' +
+        '<div class="sh-empty"><div class="big">&#128722;</div>' +
+        "<h2 style='color:var(--ink)'>Nothing to shop yet</h2>" +
+        "<p>There are no meals planned for " + esc(planRange.label) + ". Plan a few on the calendar first, then come back to build your list.</p>" +
+        '<div class="empty-actions"><button class="btn btn-primary" data-action="cal-back">\u2190 Back to calendar</button></div></div>';
+    }
+    const list = buildListFromIds(ids);
+    if (!list.length){
+      return '<div class="back no-print"><button class="btn btn-sm" data-action="cal-back">\u2190 Back to calendar</button></div>' +
+        '<div class="sh-empty"><div class="big">&#128722;</div><h2 style=\'color:var(--ink)\'>No ingredients found</h2><p>The meals for ' + esc(planRange.label) + " don't list ingredients I could add up.</p>" +
+        '<div class="empty-actions"><button class="btn btn-primary" data-action="cal-back">\u2190 Back to calendar</button></div></div>';
+    }
+    const items = list.map(it => {
+      const key = itemKey(it);
+      const done = plChecked.indexOf(key) >= 0;
+      const qty = it.hasQty ? esc(fmtQty(it.qty)) : "\u2014";
+      const unitTxt = it.unit ? " " + esc(it.unit) : "";
+      const qtyCls = it.hasQty ? "" : " none";
+      const from = it.count > 1 ? '<span class="sh-from">' + it.count + " meal" + (it.count === 1 ? "" : "s") + "</span>" : (it.noQty ? '<span class="sh-from">to taste</span>' : "");
+      return '<div class="sh-item' + (done ? " done" : "") + '" data-action="pl-check" data-key="' + esc(key) + '" role="checkbox" aria-checked="' + (done ? "true" : "false") + '" tabindex="0" aria-label="' + esc(it.name) + '">' +
+        '<span class="sh-box" aria-hidden="true">\u2713</span>' +
+        '<span class="sh-qty' + qtyCls + '">' + qty + unitTxt + "</span>" +
+        '<span class="sh-name">' + esc(it.name) + "</span>" + from + "</div>";
+    }).join("");
+    const chips = planRange.keys.map(k => { const n = (plan[k] || []).length; return n ? '<span class="sh-chip">' + esc(fmtShortDate(k)) + " \u00B7 " + n + "</span>" : null; }).filter(Boolean).join("");
+    return '<div class="back no-print"><button class="btn btn-sm" data-action="cal-back">\u2190 Back to calendar</button></div>' +
+      '<div class="sh-head"><div><h1>Shopping list</h1>' +
+      '<div class="sh-count" id="plCount">' + esc(plCountText(list)) + "</div></div></div>" +
+      (chips ? '<div class="sh-selected">' + chips + "</div>" : "") +
+      '<div class="card" style="padding:8px 18px 18px">' + items + "</div>" +
+      '<div class="sh-actions no-print">' +
+      '<button class="btn btn-primary" data-action="print">\uD83D\uDCC8 Print list</button>' +
+      '<button class="btn" data-action="pl-reset">\u21BA Reset checkmarks</button>' +
       "</div>";
   }
 
@@ -727,6 +1009,14 @@
       bindForm();
     } else if (state.view === "shopping"){
       app.innerHTML = shoppingHtml();
+    } else if (state.view === "calendar"){
+      app.innerHTML = calendarHtml();
+    } else if (state.view === "day"){
+      app.innerHTML = dayHtml(state.date);
+    } else if (state.view === "planlist"){
+      plChecked = loadPlChecked(plRangeKey());
+      app.innerHTML = planlistHtml();
+      updatePlCount();
     } else {
       app.innerHTML = listHtml();
     }
@@ -911,21 +1201,86 @@
     else if (a === "shop-remove"){ removeShopping(el.dataset.id); render(); }
     else if (a === "shop-check"){
       const key = el.dataset.key;
-      const on = el.checked;
+      const on = checkedItems.indexOf(key) < 0;   // tap toggles: off -> on, on -> off
       const i = checkedItems.indexOf(key);
-      if (on && i < 0) checkedItems.push(key);
-      if (!on && i >= 0) checkedItems.splice(i, 1);
+      if (on) checkedItems.push(key);
+      else if (i >= 0) checkedItems.splice(i, 1);
       saveChecked();
-      const row = el.closest(".sh-item");
-      if (row) row.classList.toggle("done", on);
+      el.classList.toggle("done", on);
+      el.setAttribute("aria-checked", on ? "true" : "false");
       updateShoppingCount();
+    }
+    else if (a === "pl-check"){
+      const key = el.dataset.key;
+      const on = plChecked.indexOf(key) < 0;
+      const i = plChecked.indexOf(key);
+      if (on) plChecked.push(key);
+      else if (i >= 0) plChecked.splice(i, 1);
+      savePlChecked();
+      el.classList.toggle("done", on);
+      el.setAttribute("aria-checked", on ? "true" : "false");
+      updatePlCount();
     }
     else if (a === "shop-uncheck"){ checkedItems = []; saveChecked(); render(); }
     else if (a === "shop-clear"){ if (confirm("Clear the whole shopping list?")){ clearShopping(); state.view = "list"; render(); } }
+    else if (a === "calendar"){
+      calAnchor = calAnchor || dateKey(new Date()); state.date = null; selectMode = false;
+      state.view = "calendar"; render(); window.scrollTo({ top: 0 }); pullPlan();
+    }
+    else if (a === "cal-back"){
+      state.view = "list"; selectMode = false; calSelected = []; render();
+    }
+    else if (a === "cal-prev" || a === "cal-next"){
+      const dir = (a === "cal-prev") ? -1 : 1;
+      const cur = parseKey(calAnchor);
+      const nxt = (calView === "week") ? addDays(cur, dir * 7) : new Date(cur.getFullYear(), cur.getMonth() + dir, 1);
+      calAnchor = dateKey(nxt); saveCalUi(); render();
+    }
+    else if (a === "cal-today"){ calAnchor = dateKey(new Date()); saveCalUi(); render(); }
+    else if (a === "cal-view"){ calView = el.dataset.v; saveCalUi(); render(); }
+    else if (a === "select-day"){
+      const d = el.dataset.date;
+      const i = calSelected.indexOf(d);
+      if (i >= 0) calSelected.splice(i, 1); else calSelected.push(d);
+      render();
+    }
+    else if (a === "pl-sel-toggle"){ selectMode = !selectMode; if (!selectMode) calSelected = []; render(); }
+    else if (a === "pl-clearsel"){ calSelected = []; render(); }
+    else if (a === "open-day"){
+      state.date = el.dataset.date; state.view = "day"; daySearch = ""; selectMode = false; render(); window.scrollTo({ top: 0 });
+    }
+    else if (a === "meal-add"){ addMeal(el.dataset.date, el.dataset.id); render(); }
+    else if (a === "meal-remove"){ removeMeal(el.dataset.date, el.dataset.id); render(); }
+    else if (a === "day-clear"){ if (confirm("Clear all meals for this day?")){ clearDay(el.dataset.date); render(); } }
+    else if (a === "pl-day"){
+      const k = el.dataset.date; planRange = { from: k, to: k, keys: [k], label: fmtLongDate(k) };
+      state.view = "planlist"; render(); window.scrollTo({ top: 0 });
+    }
+    else if (a === "pl-range"){
+      const anchor = parseKey(calAnchor);
+      let from, to;
+      if (el.dataset.range === "week"){ const ws = startOfWeek(anchor); from = dateKey(ws); to = dateKey(addDays(ws, 6)); }
+      else { const f = new Date(anchor.getFullYear(), anchor.getMonth(), 1); const l = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0); from = dateKey(f); to = dateKey(l); }
+      const keys = keysInRange(from, to).filter(k => (plan[k] || []).some(id => byId(id)));
+      planRange = { from, to, keys, label: (el.dataset.range === "week") ? weekLabel(parseKey(from), parseKey(to)) : monthLabel(anchor) };
+      state.view = "planlist"; render(); window.scrollTo({ top: 0 });
+    }
+    else if (a === "pl-selected"){
+      if (!calSelected.length) return;
+      const sorted = calSelected.slice().sort();
+      const from = sorted[0]; const to = sorted[sorted.length - 1];
+      planRange = { from, to, keys: sorted, label: (from === to) ? fmtLongDate(from) : (fmtShortDate(from) + " \u2013 " + fmtShortDate(to)) };
+      state.view = "planlist"; render(); window.scrollTo({ top: 0 });
+    }
+    else if (a === "pl-reset"){ plChecked = []; savePlChecked(); render(); }
   });
 
   document.body.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.target.classList && e.target.classList.contains("recipe-card")){
+      e.target.click();
+    }
+    if ((e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("sh-item")){
+      e.preventDefault();
       e.target.click();
     }
     if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){
@@ -942,6 +1297,15 @@
     state.search = searchBox.value;
     if (state.view !== "list"){ state.view = "list"; }
     render();
+  });
+
+  /* In-day meal picker: update only the list so the search box keeps focus. */
+  document.addEventListener("input", (e) => {
+    const t = e.target;
+    if (!t || !t.dataset || t.dataset.role !== "daymeal-search") return;
+    daySearch = t.value;
+    const box = document.getElementById("addmealList");
+    if (box && state.date) box.innerHTML = dayMealListHtml(state.date, daySearch);
   });
 
   /* ---------- import dialog ---------- */
@@ -1130,6 +1494,69 @@
     syncTimer = setTimeout(doSync, 800);
   }
 
+  /* ---------- meal-plan sync (shared calendar, last-write-wins with merge) ---------- */
+  let planSyncTimer = null;
+  let planSyncing = false;
+
+  function mergePlanIn(server){
+    if (!server || typeof server !== "object") return;
+    const dates = new Set(Object.keys(server).concat(Object.keys(plan)));
+    const next = {};
+    for (const k of dates){
+      const a = (plan[k] || []).slice();
+      const b = (server[k] || []).slice();
+      const union = a.concat(b.filter(id => a.indexOf(id) < 0));
+      if (union.length) next[k] = union;
+    }
+    plan = next;
+  }
+
+  async function pullPlan(){
+    const cfg = getSyncCfg();
+    if (!cfg || !cfg.familyKey || !cfg.url || !cfg.anonKey) return;
+    if (planSyncing) return;
+    planSyncing = true;
+    planSyncState.status = "syncing"; planSyncState.error = null;
+    try {
+      let res = await supaFetch("/rest/v1/rpc/syncplan", {
+        method: "POST",
+        body: JSON.stringify({ p_code: cfg.familyKey, p_plan: plan, p_base: planBase }),
+      });
+      if (!res.ok) throw new Error((await res.text()).slice(0, 200) || "HTTP " + res.status);
+      let r = await res.json();
+      if (r && r.error) throw new Error(r.error);
+      if (r && r.conflict){
+        mergePlanIn(r.plan || {});
+        savePlan();
+        if (r.updated_at){ planBase = r.updated_at; savePlanBase(planBase); }
+        res = await supaFetch("/rest/v1/rpc/syncplan", {
+          method: "POST",
+          body: JSON.stringify({ p_code: cfg.familyKey, p_plan: plan, p_base: planBase }),
+        });
+        if (!res.ok) throw new Error((await res.text()).slice(0, 200) || "HTTP " + res.status);
+        r = await res.json();
+        if (r && r.error) throw new Error(r.error);
+      }
+      const serverPlan = (r && r.plan) || {};
+      plan = serverPlan;
+      savePlan();
+      if (r && r.updated_at){ planBase = r.updated_at; savePlanBase(planBase); }
+      planSyncState = { status: "ok", error: null };
+      if (state.view === "calendar" || state.view === "day" || state.view === "planlist") render();
+    } catch (e){
+      planSyncState = { status: "error", error: String((e && e.message) || e) };
+    } finally {
+      planSyncing = false;
+    }
+  }
+
+  function schedulePlanSync(){
+    const cfg = getSyncCfg();
+    if (!cfg || !cfg.familyKey) return;
+    clearTimeout(planSyncTimer);
+    planSyncTimer = setTimeout(pullPlan, 800);
+  }
+
   const syncDlg = document.getElementById("syncDialog");
   function openSyncDialog(){
     const cfg = getSyncCfg();
@@ -1208,7 +1635,7 @@
     render();
     window.__frOk = true;   /* core UI rendered — boot OK */
     renderSyncStatus();
-    { const cfg = getSyncCfg(); if (cfg && cfg.familyKey && SYNC_DEFAULTS.url) doSync(); }
+    { const cfg = getSyncCfg(); if (cfg && cfg.familyKey && SYNC_DEFAULTS.url){ doSync(); pullPlan(); } }
   } catch (err) {
     window.__frErr = (err && err.message) ? err.message : String(err);
   }
