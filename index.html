@@ -1228,7 +1228,9 @@
       state.view = "calendar"; render(); window.scrollTo({ top: 0 }); pullPlan();
     }
     else if (a === "cal-back"){
-      state.view = "list"; selectMode = false; calSelected = []; render();
+      selectMode = false; calSelected = [];
+      state.view = (state.view === "calendar") ? "list" : "calendar";   // from day/planlist -> calendar; from calendar -> home
+      render();
     }
     else if (a === "cal-prev" || a === "cal-next"){
       const dir = (a === "cal-prev") ? -1 : 1;
