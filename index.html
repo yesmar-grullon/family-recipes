@@ -495,9 +495,21 @@
     if (!sb){ if (status){ status.textContent = "The sign-in service didn't load. Check your internet connection and reload the page."; status.className = "auth-msg err"; } return; }
     if (!email || !pw){ if (status){ status.textContent = "Please enter your email and password."; status.className = "auth-msg err"; } return; }
     if (status){ status.textContent = "Signing you in..."; status.className = "auth-msg"; }
-    const res = await sb.auth.signInWithPassword({ email: email, password: pw });
-    if (res.error){ if (status){ status.textContent = friendlyAuthError(res.error); status.className = "auth-msg err"; } return; }
-    if (res.data && res.data.user) onAuthed(res.data.user);
+    let user = null, err = null;
+    try {
+      const res = await sb.auth.signInWithPassword({ email: email, password: pw });
+      if (res.error) err = res.error;
+      if (res.data && res.data.user) user = res.data.user;
+    } catch (e) { err = err || e; }
+    // Supabase usually creates the session even when the call above doesn't hand us a clean
+    // user object, so always confirm a live session before we decide the sign-in failed.
+    try {
+      const g = await sb.auth.getSession();
+      const sess = g && g.data && g.data.session;
+      if (sess && sess.user){ if (status) status.textContent = ""; onAuthed(sess.user); return; }
+    } catch (e) {}
+    if (user){ onAuthed(user); if (status) status.textContent = ""; return; }
+    if (status){ status.textContent = friendlyAuthError(err || "Sign-in didn't take. Try again, or reload the page and sign in once more."); status.className = "auth-msg err"; }
   }
   async function doSignUp(name, email, pw){
     const status = document.getElementById("authMsg");
@@ -1972,6 +1984,7 @@
         }).catch(function(){});
         sb.auth.onAuthStateChange(function(event, session){
           if (event === "SIGNED_OUT"){ me = null; saveMe(null); state.view = "list"; showGate(); setAuthMode("in"); setHeaderIdentity(); }
+          else if (event === "SIGNED_IN" && session && session.user){ try { onAuthed(session.user); } catch (e) {} }
         });
       } catch (e) {}
     }
