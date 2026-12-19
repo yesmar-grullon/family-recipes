@@ -233,9 +233,60 @@
     .card{box-shadow:none; border:none}
     main{padding:0; max-width:none}
   }
+  /* ---- Sign-in gate ---- */
+  .auth-gate{position:fixed; inset:0; z-index:100; display:flex; align-items:center; justify-content:center; background:var(--bg); padding:20px; overflow:auto}
+  .auth-gate[hidden]{display:none !important}
+  .auth-card{width:min(430px,100%); padding:28px}
+  .auth-head{text-align:center; margin-bottom:16px}
+  .auth-head .logo{font-size:44px; display:block; margin-bottom:6px}
+  .auth-head h1{margin:0 0 6px; font-size:24px}
+  .auth-head .sub{margin:0; color:var(--muted); font-size:14px}
+  .auth-tabs{display:flex; gap:6px; margin:6px 0 18px; background:#f1e9dc; padding:4px; border-radius:10px}
+  .auth-tab{flex:1; font:inherit; font-weight:600; font-size:14px; padding:8px 10px; border:none; background:transparent; color:var(--muted); cursor:pointer; border-radius:8px}
+  .auth-tab.active{background:var(--card); color:var(--ink); box-shadow:0 1px 2px rgba(60,40,20,.1)}
+  .auth-pane{display:flex; flex-direction:column; gap:14px}
+  .auth-pane[hidden]{display:none !important}
+  .auth-pane label{display:flex; flex-direction:column; gap:6px; font-size:14px; font-weight:600; color:#5c5347}
+  .auth-pane input{font:inherit; font-weight:400; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:#fffdf9; width:100%}
+  .auth-pane input:focus{outline:2px solid var(--accent); outline-offset:1px; border-color:transparent}
+  .auth-submit{width:100%; padding:12px; font-size:16px}
+  .auth-msg{margin:14px 0 0; font-size:14px; min-height:18px; text-align:center}
+  .auth-msg.err{color:var(--danger)}
+  .auth-msg.ok{color:#4c6134}
+  .auth-alt{margin:16px 0 0; text-align:center; font-size:13px}
+  .auth-alt a{color:var(--muted)}
+  .who{font-weight:600; color:var(--muted); white-space:nowrap; font-size:14px}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 </head>
 <body>
+
+<div id="authGate" class="auth-gate" hidden>
+  <div class="card auth-card">
+    <div class="auth-head">
+      <span class="logo">&#127858;</span>
+      <h1>Family Recipes</h1>
+      <p class="sub">Sign in to see your family's recipes, plan meals, and assign who's cooking.</p>
+    </div>
+    <div class="auth-tabs">
+      <button class="auth-tab active" data-auth-tab="in" type="button">Sign in</button>
+      <button class="auth-tab" data-auth-tab="up" type="button">Create account</button>
+    </div>
+    <div id="authPaneIn" class="auth-pane">
+      <label>Email<input id="inEmail" type="email" autocomplete="email" placeholder="you@example.com"></label>
+      <label>Password<input id="inPass" type="password" autocomplete="current-password" placeholder="Your password"></label>
+      <button class="btn btn-primary auth-submit" id="inSubmit" type="button">Sign in</button>
+    </div>
+    <div id="authPaneUp" class="auth-pane" hidden>
+      <label>Name<input id="upName" type="text" maxlength="40" placeholder="e.g. Dad, Mom, Alex" autocomplete="name"></label>
+      <label>Email<input id="upEmail" type="email" autocomplete="email" placeholder="you@example.com"></label>
+      <label>Password<input id="upPass" type="password" autocomplete="new-password" placeholder="At least 6 characters"></label>
+      <button class="btn btn-primary auth-submit" id="upSubmit" type="button">Create account</button>
+    </div>
+    <p class="auth-msg" id="authMsg" role="status"></p>
+    <p class="auth-alt"><a href="#" id="guestLink">Trouble signing in? Continue on this device without an account</a></p>
+  </div>
+</div>
 
 <header>
   <div class="brand"><span class="logo">🍲</span>Family Recipes</div>
@@ -245,6 +296,8 @@
   <button class="btn btn-primary" data-action="add-recipe">＋ Add recipe</button>
   <button class="btn" data-action="calendar" aria-label="Meal planner">&#128197; Planner</button>
   <button class="btn" data-action="shopping" id="shoppingBtn" aria-label="Shopping list">&#128722; Shopping list<span class="badge" id="shoppingBadge" hidden>0</span></button>
+  <span class="who" id="whoami" hidden></span>
+  <button class="btn btn-sm" id="signOutBtn" hidden>&#8592; Sign out</button>
 </header>
 
 <main id="app" aria-live="polite"><noscript><div class="card empty"><div class="big">🍳</div><h2>JavaScript is off</h2><p>This app needs JavaScript to be turned on. Please enable it in your browser settings and reload the page.</p></div></noscript></main>
@@ -335,12 +388,122 @@
   };
   setTimeout(function(){
     if (!window.__frOk) { window.__frFatal(window.__frErr || "The app's main script did not finish. The browser may be too old, or a script error occurred."); }
-  }, 500);
+  }, 1500);
 })();
 </script>
 <script>
 (function(){
   "use strict";
+
+  /* ---------- Supabase auth (family accounts) ---------- */
+  const SB_URL = "https://vzztiypmkeeyvgowdrbg.supabase.co";
+  const SB_KEY = "sb_publishable_KwjAqOGAhzfgv3eN8EqSkQ_J9OZwtDP";
+  const ME_KEY = "family-recipes:me";
+  let sb = null;
+  try { if (window.supabase && window.supabase.createClient) sb = window.supabase.createClient(SB_URL, SB_KEY); } catch (e) { sb = null; }
+  function loadMe(){ try { const o = JSON.parse(localStorage.getItem(ME_KEY)); return (o && (o.email || o.guest)) ? o : null; } catch (e) { return null; } }
+  function saveMe(o){ try { if (o) localStorage.setItem(ME_KEY, JSON.stringify(o)); else localStorage.removeItem(ME_KEY); } catch (e) {} }
+  let me = loadMe();
+
+  function setAuthMode(mode){
+    const inPane = document.getElementById("authPaneIn");
+    const upPane = document.getElementById("authPaneUp");
+    if (inPane) inPane.hidden = (mode !== "in");
+    if (upPane) upPane.hidden = (mode !== "up");
+    document.querySelectorAll("[data-auth-tab]").forEach(function(t){ t.classList.toggle("active", t.dataset.authTab === mode); });
+    const msg = document.getElementById("authMsg"); if (msg){ msg.textContent = ""; msg.className = "auth-msg"; }
+  }
+  function setHeaderIdentity(){
+    const who = document.getElementById("whoami");
+    const btn = document.getElementById("signOutBtn");
+    if (me && !me.guest){ if (who){ who.hidden = false; who.textContent = me.name || me.email; } if (btn) btn.hidden = false; }
+    else if (me && me.guest){ if (who){ who.hidden = false; who.textContent = me.name || "Guest"; } if (btn) btn.hidden = true; }
+    else { if (who) who.hidden = true; if (btn) btn.hidden = true; }
+  }
+  function showGate(){
+    const gate = document.getElementById("authGate"); if (gate) gate.hidden = false;
+    const appEl = document.getElementById("app"); if (appEl) appEl.style.display = "none";
+    const head = document.querySelector("header"); if (head) head.style.display = "none";
+    const foot = document.querySelector("footer"); if (foot) foot.style.display = "none";
+    document.body.classList.add("authed-out");
+    setHeaderIdentity();
+  }
+  function hideGate(){
+    const gate = document.getElementById("authGate"); if (gate) gate.hidden = true;
+    const appEl = document.getElementById("app"); if (appEl) appEl.style.display = "";
+    const head = document.querySelector("header"); if (head) head.style.display = "";
+    const foot = document.querySelector("footer"); if (foot) foot.style.display = "";
+    document.body.classList.remove("authed-out");
+  }
+  function enterApp(){
+    hideGate(); setHeaderIdentity();
+    try { render(); } catch (e) {}
+    try { renderSyncStatus(); } catch (e) {}
+    const cfg = getSyncCfg();
+    if (cfg && cfg.familyKey && SYNC_DEFAULTS.url){ doSync(); pullPlan(); }
+  }
+  function onAuthed(user){
+    const meta = (user && user.user_metadata) || {};
+    me = { id: user.id, email: user.email || "", name: meta.display_name || (me && me.name) || (user.email ? user.email.split("@")[0] : "You") };
+    saveMe(me);
+    upsertProfile(user).catch(function(){});
+    enterApp();
+  }
+  function enterGuest(){
+    me = { guest: true, name: (me && me.name) || "Guest", email: "" };
+    saveMe(me);
+    enterApp();
+  }
+  function upsertProfile(user){
+    if (!sb) return Promise.resolve();
+    const code = (getSyncCfg() && getSyncCfg().familyKey) || "";
+    const name = (me && me.name) || ((user && user.user_metadata && user.user_metadata.display_name) || "");
+    return sb.from("profiles").upsert({ id: user.id, display_name: name, family_code: code }, { onConflict: "id" });
+  }
+  function friendlyAuthError(err){
+    const msg = String((err && err.message) || err || "");
+    if (/Invalid login credentials/i.test(msg)) return "That email or password doesn't look right. Try again.";
+    if (/Email not confirmed/i.test(msg)) return "Please confirm your email first (check your inbox), then sign in.";
+    if (/already registered/i.test(msg)) return "That email already has an account \u2014 tap \u201cSign in\u201d and use your password.";
+    if (/rate limit/i.test(msg)) return "Too many attempts \u2014 wait a minute and try again.";
+    if (/Failed to fetch|NetworkError/i.test(msg)) return "Can't reach the sign-in server. Check your internet connection and try again.";
+    return msg || "Something went wrong signing in.";
+  }
+  async function doSignIn(email, pw){
+    const status = document.getElementById("authMsg");
+    if (!sb){ if (status){ status.textContent = "The sign-in service didn't load. Check your internet connection and reload the page."; status.className = "auth-msg err"; } return; }
+    if (!email || !pw){ if (status){ status.textContent = "Please enter your email and password."; status.className = "auth-msg err"; } return; }
+    if (status){ status.textContent = "Signing you in..."; status.className = "auth-msg"; }
+    const res = await sb.auth.signInWithPassword({ email: email, password: pw });
+    if (res.error){ if (status){ status.textContent = friendlyAuthError(res.error); status.className = "auth-msg err"; } return; }
+    if (res.data && res.data.user) onAuthed(res.data.user);
+  }
+  async function doSignUp(name, email, pw){
+    const status = document.getElementById("authMsg");
+    if (!sb){ if (status){ status.textContent = "The sign-in service didn't load. Check your internet connection and reload the page."; status.className = "auth-msg err"; } return; }
+    if (!name){ if (status){ status.textContent = "Please tell us your name so the family knows who you are."; status.className = "auth-msg err"; } return; }
+    if (!email || pw.length < 6){ if (status){ status.textContent = "Please enter your email and a password of at least 6 characters."; status.className = "auth-msg err"; } return; }
+    if (status){ status.textContent = "Creating your account..."; status.className = "auth-msg"; }
+    const res = await sb.auth.signUp({ email: email, password: pw, options: { data: { display_name: name } } });
+    if (res.error){ if (status){ status.textContent = friendlyAuthError(res.error); status.className = "auth-msg err"; } return; }
+    if (res.data && res.data.session && res.data.session.user){ onAuthed(res.data.session.user); }
+    else { if (status){ status.textContent = "Almost done \u2014 we sent a confirmation link to " + email + ". Open it, then tap \u201cSign in\u201d."; status.className = "auth-msg ok"; } }
+  }
+  function doSignOut(){
+    if (sb){ try { sb.auth.signOut(); } catch (e) {} }
+    me = null; saveMe(null);
+    state.view = "list";
+    showGate(); setAuthMode("in"); setHeaderIdentity();
+  }
+  function wireAuth(){
+    document.querySelectorAll("[data-auth-tab]").forEach(function(t){ t.addEventListener("click", function(){ setAuthMode(t.dataset.authTab); }); });
+    const inSubmit = document.getElementById("inSubmit"); if (inSubmit) inSubmit.addEventListener("click", function(){ doSignIn(document.getElementById("inEmail").value.trim(), document.getElementById("inPass").value); });
+    const upSubmit = document.getElementById("upSubmit"); if (upSubmit) upSubmit.addEventListener("click", function(){ doSignUp(document.getElementById("upName").value.trim(), document.getElementById("upEmail").value.trim(), document.getElementById("upPass").value); });
+    const inPass = document.getElementById("inPass"); if (inPass) inPass.addEventListener("keydown", function(e){ if (e.key === "Enter") doSignIn(document.getElementById("inEmail").value.trim(), inPass.value); });
+    const upPass = document.getElementById("upPass"); if (upPass) upPass.addEventListener("keydown", function(e){ if (e.key === "Enter") doSignUp(document.getElementById("upName").value.trim(), document.getElementById("upEmail").value.trim(), upPass.value); });
+    const guest = document.getElementById("guestLink"); if (guest) guest.addEventListener("click", function(e){ e.preventDefault(); enterGuest(); });
+    const signOut = document.getElementById("signOutBtn"); if (signOut) signOut.addEventListener("click", doSignOut);
+  }
 
   /* ---------- state ---------- */
   const STORE_KEY = "family-recipes:v1";
@@ -1633,13 +1796,27 @@
   document.getElementById("syncStatus").addEventListener("click", openSyncDialog);
   syncDlg.addEventListener("click", e => { if (e.target === syncDlg) syncDlg.close(); });
 
+  /* Boot: show the sign-in gate, or drop straight into the app if already signed in. */
   try {
-    render();
-    window.__frOk = true;   /* core UI rendered — boot OK */
-    renderSyncStatus();
-    { const cfg = getSyncCfg(); if (cfg && cfg.familyKey && SYNC_DEFAULTS.url){ doSync(); pullPlan(); } }
+    window.__frOk = true;   /* main script is alive; the gate or the app renders next */
+    wireAuth();
+    setAuthMode("in");
+    showGate();
+    if (me && me.guest){ enterGuest(); }
+    else if (sb){
+      try {
+        sb.auth.getSession().then(function(res){
+          const sess = res && res.data && res.data.session;
+          if (sess && sess.user) onAuthed(sess.user);
+        }).catch(function(){});
+        sb.auth.onAuthStateChange(function(event, session){
+          if (event === "SIGNED_OUT"){ me = null; saveMe(null); state.view = "list"; showGate(); setAuthMode("in"); setHeaderIdentity(); }
+        });
+      } catch (e) {}
+    }
   } catch (err) {
     window.__frErr = (err && err.message) ? err.message : String(err);
+    try { showGate(); } catch (e2) {}
   }
 })();
 </script>
