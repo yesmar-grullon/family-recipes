@@ -955,6 +955,57 @@
     return '<div class="cal-grid week">' + cells + "</div>";
   }
 
+  function icsEscape(s){ return String(s == null ? "" : s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n/g, "\\n").replace(/\n/g, "\\n"); }
+  function buildICS(keys){
+    const cfg = getSyncCfg();
+    const fam = (cfg && cfg.familyKey) ? cfg.familyKey : "family";
+    const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+    const tz = (typeof Intl !== "undefined" && Intl.DateTimeFormat ? (Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC") : "UTC");
+    const L = [];
+    L.push("BEGIN:VCALENDAR");
+    L.push("VERSION:2.0");
+    L.push("PRODID:-//Family Cookbook//Meal Plan//EN");
+    L.push("CALSCALE:GREGORIAN");
+    L.push("METHOD:PUBLISH");
+    L.push("X-WR-CALNAME:Family Meal Plan");
+    L.push("X-WR-TIMEZONE:" + icsEscape(tz));
+    (keys || []).forEach(k => {
+      const ids = (plan[k] || []).filter(id => byId(id));
+      if (!ids.length) return;
+      const Y = k.slice(0, 4), M = k.slice(5, 7), D = k.slice(8, 10);
+      const end = dateKey(addDays(parseKey(k), 1));
+      const dte = end.replace(/-/g, "");
+      ids.forEach(id => {
+        const r = byId(id);
+        const cook = cookBy[cookKey(k, id)] || "";
+        const desc = [];
+        if (r && r.description) desc.push(icsEscape(r.description));
+        if (cook) desc.push("Cooking: " + icsEscape(cook));
+        L.push("BEGIN:VEVENT");
+        L.push("UID:meal-" + icsEscape(fam) + "-" + k + "-" + icsEscape(id) + "@familycookbook");
+        L.push("DTSTAMP:" + stamp);
+        L.push("DTSTART;VALUE=DATE:" + Y + M + D);
+        L.push("DTEND;VALUE=DATE:" + dte);
+        L.push("SUMMARY:" + icsEscape(r ? r.title : "Meal"));
+        if (desc.length) L.push("DESCRIPTION:" + desc.join("\\n"));
+        L.push("END:VEVENT");
+      });
+    });
+    L.push("END:VCALENDAR");
+    return L.join("\r\n") + "\r\n";
+  }
+  function downloadICS(keys, label){
+    const ics = buildICS(keys);
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const safe = String(label || "meal-plan").replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "meal-plan";
+    a.download = "family-meals-" + safe + ".ics";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function calendarHtml(){
     const anchor = parseKey(calAnchor);
     const today = todayKey();
@@ -983,6 +1034,7 @@
     html += '<div class="sh-actions no-print" style="margin-top:14px">' +
       '<button class="btn' + (selectMode ? " btn-primary" : "") + '" data-action="pl-sel-toggle">' + (selectMode ? "\u2713 Selecting days \u2014 tap days above" : "Select days to shop") + "</button>" +
       '<button class="btn' + (selectMode ? "" : " btn-primary") + '" data-action="pl-range" data-range="' + calView + '">\uD83D\uDED2 Shop this ' + (calView === "week" ? "week" : "month") + "</button>" +
+      '<button class="btn" data-action="ics-range" data-range="' + calView + '">\uD83D\uDCC5 Add to your calendar</button>' +
     "</div>";
     if (calSelected.length) html += selectionBarHtml();
     return html;
@@ -1785,6 +1837,15 @@
       const keys = keysInRange(from, to).filter(k => (plan[k] || []).some(id => byId(id)));
       planRange = { from, to, keys, label: (el.dataset.range === "week") ? weekLabel(parseKey(from), parseKey(to)) : monthLabel(anchor) };
       state.view = "planlist"; render(); window.scrollTo({ top: 0 });
+    }
+    else if (a === "ics-range"){
+      const anchor = parseKey(calAnchor);
+      let from, to;
+      if (el.dataset.range === "week"){ const ws = startOfWeek(anchor); from = dateKey(ws); to = dateKey(addDays(ws, 6)); }
+      else { const f = new Date(anchor.getFullYear(), anchor.getMonth(), 1); const l = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0); from = dateKey(f); to = dateKey(l); }
+      const keys = keysInRange(from, to).filter(k => (plan[k] || []).some(id => byId(id)));
+      if (!keys.length){ alert("No meals to add for this " + (el.dataset.range === "week" ? "week" : "month") + ". Plan a few on the calendar first."); return; }
+      downloadICS(keys, (el.dataset.range === "week") ? weekLabel(parseKey(from), parseKey(to)) : monthLabel(anchor));
     }
     else if (a === "pl-selected"){
       if (!calSelected.length) return;
