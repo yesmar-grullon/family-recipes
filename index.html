@@ -446,8 +446,8 @@
     const meta = (user && user.user_metadata) || {};
     me = { id: user.id, email: user.email || "", name: meta.display_name || (me && me.name) || (user.email ? user.email.split("@")[0] : "You") };
     saveMe(me);
-    upsertProfile(user).catch(function(){});
     enterApp();
+    try { Promise.resolve(upsertProfile(user)).catch(function(){}); } catch (e) {}
   }
   function enterGuest(){
     me = { guest: true, name: (me && me.name) || "Guest", email: "" };
@@ -458,7 +458,7 @@
     if (!sb) return Promise.resolve();
     const code = (getSyncCfg() && getSyncCfg().familyKey) || "";
     const name = (me && me.name) || ((user && user.user_metadata && user.user_metadata.display_name) || "");
-    return sb.from("profiles").upsert({ id: user.id, display_name: name, family_code: code }, { onConflict: "id" });
+    return Promise.resolve(sb.from("profiles").upsert({ id: user.id, display_name: name, family_code: code }, { onConflict: "id" }));
   }
   function friendlyAuthError(err){
     const msg = String((err && err.message) || err || "");
