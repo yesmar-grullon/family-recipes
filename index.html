@@ -111,6 +111,18 @@
   .grid2{display:grid; grid-template-columns:1fr 1fr; gap:16px}
   @media (max-width:640px){ .grid2{grid-template-columns:1fr} .detail-head img{max-width:100%} }
   .form-actions{display:flex; gap:10px; align-items:center}
+  .photo-block{display:flex; gap:16px; align-items:center; flex-wrap:wrap; padding:14px; border:1px dashed var(--line); border-radius:12px; background:#fffdf9}
+  .photo-preview{width:112px; height:92px; border-radius:10px; border:1px solid var(--line); overflow:hidden; display:flex; align-items:center; justify-content:center; background:#f4efe6; flex:none}
+  .photo-preview img{width:100%; height:100%; object-fit:cover}
+  .photo-ph{font-size:13px; color:var(--muted); text-align:center; padding:6px}
+  .photo-ctrl{display:flex; flex-direction:column; gap:7px; align-items:flex-start}
+  .btn-file{display:inline-flex; align-items:center; gap:6px; cursor:pointer}
+  .btn-file input{display:none}
+  .photo-status{font-size:13px; font-weight:600; color:var(--muted)}
+  .photo-status.busy{color:#8a6d1a}
+  .photo-status.ok{color:#4c6134}
+  .photo-status.err{color:var(--danger)}
+  .photo-hint{font-size:12px; color:var(--muted); font-weight:400}
   /* Footer */
   footer{
     border-top:1px solid var(--line); background:var(--card);
@@ -1466,6 +1478,13 @@
       "<label>Prep time<input name='prepTime' maxlength='40' value='" + val("prepTime") + "' placeholder='15 min'></label>" +
       "<label>Cook time<input name='cookTime' maxlength='40' value='" + val("cookTime") + "' placeholder='30 min'></label>" +
       "</div>" +
+      "<div class='photo-block'>" +
+      "<div class='photo-preview' id='photoPreview'>" + (val("image") ? "<img src='" + val("image") + "' alt=''>" : "<span class='photo-ph'>&#127869; No photo yet</span>") + "</div>" +
+      "<div class='photo-ctrl'>" +
+      "<label class='btn btn-file'>&#128247; Choose a photo<input type='file' id='photoFile' accept='image/*' hidden></label>" +
+      "<span id='photoStatus' class='photo-status'></span>" +
+      "<small class='photo-hint'>Upload a photo, or paste an image URL below.</small>" +
+      "</div></div>" +
       "<div class='grid2'>" +
       "<label>Image URL (optional)<input name='image' type='url' value='" + val("image") + "' placeholder='https://…'></label>" +
       "<label>Source URL (optional)<input name='sourceUrl' type='url' value='" + val("sourceUrl") + "' placeholder='https://…'></label>" +
@@ -1479,33 +1498,89 @@
       "</div></div></form></div>";
   }
 
+  /* Upload a photo to the recipe-images bucket and resolve its public URL. */
+  function uploadRecipeImage(file){
+    return new Promise(function(resolve, reject){
+      if (!sb || !sb.storage){ reject(new Error("no-storage")); return; }
+      const ext = (file.type && String(file.type).split("/")[1]) || "jpg";
+      const safeExt = (["jpg","jpeg","png","gif","webp"].indexOf(ext) >= 0) ? ext : "jpg";
+      const path = "recipes/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "." + safeExt;
+      const up = sb.storage.from("recipe-images").upload(path, file, { upsert: true, contentType: file.type || "image/jpeg" });
+      Promise.resolve(up).then(function(res){
+        if (res && res.error){ reject(res.error); return; }
+        const pub = sb.storage.from("recipe-images").getPublicUrl(path);
+        if (pub && pub.data && pub.data.publicUrl) resolve(pub.data.publicUrl);
+        else reject(new Error("no-url"));
+      }).catch(reject);
+    });
+  }
+
   function bindForm(){
     const f = document.getElementById("recipeForm");
     if (!f) return;
-    f.addEventListener("submit", (e) => {
+    const fileInput = document.getElementById("photoFile");
+    const statusEl = document.getElementById("photoStatus");
+    const previewEl = document.getElementById("photoPreview");
+    let pendingUpload = null;
+    const setPreview = function(url){
+      if (!previewEl) return;
+      previewEl.innerHTML = url ? "<img src='" + url + "' alt=''>" : "<span class='photo-ph'>&#127869; No photo yet</span>";
+    };
+    const setStatus = function(text, cls){
+      if (!statusEl) return;
+      statusEl.textContent = text;
+      statusEl.className = "photo-status" + (cls ? " " + cls : "");
+    };
+    if (fileInput){
+      fileInput.addEventListener("change", function(){
+        const file = fileInput.files && fileInput.files[0];
+        fileInput.value = "";
+        if (!file) return;
+        if (!sb || !sb.storage){ setStatus("Sign in to upload photos, or paste an image URL below.", "err"); return; }
+        setStatus("Uploading photo\u2026", "busy");
+        pendingUpload = uploadRecipeImage(file).then(function(url){
+          const imgField = document.querySelector("input[name='image']");
+          if (imgField) imgField.value = url;
+          setPreview(url);
+          setStatus("\u2713 Photo added", "ok");
+          return url;
+        }).catch(function(){
+          setStatus("Upload didn't work. Paste an image URL below, or sign in to upload.", "err");
+          return null;
+        });
+      });
+    }
+    f.addEventListener("submit", function(e){
       e.preventDefault();
-      const g = (name) => f[name].value.trim();
-      const data = {
-        title: g("title"), description: g("description"), category: g("category"),
-        servings: g("servings"), prepTime: g("prepTime"), cookTime: g("cookTime"),
-        image: g("image"), sourceUrl: g("sourceUrl"), tags: g("tags"),
-        ingredients: f.ingredients.value, instructions: f.instructions.value,
+      const doSave = function(){
+        const g = (name) => f[name].value.trim();
+        const data = {
+          title: g("title"), description: g("description"), category: g("category"),
+          servings: g("servings"), prepTime: g("prepTime"), cookTime: g("cookTime"),
+          image: g("image"), sourceUrl: g("sourceUrl"), tags: g("tags"),
+          ingredients: f.ingredients.value, instructions: f.instructions.value,
+        };
+        if (!data.title){ f.title.focus(); return; }
+        const rec = normalizeRecipe(data);
+        if (draftId){
+          const i = recipes.findIndex(x => x.id === draftId);
+          if (i >= 0){ rec.id = recipes[i].id; rec.createdAt = recipes[i].createdAt || rec.createdAt; recipes[i] = rec; }
+          else recipes.unshift(rec);
+        } else {
+          recipes.unshift(rec);
+        }
+        save();
+        draftId = null; importedFrom = null;
+        state.view = "detail"; state.id = rec.id;
+        render();
+        scheduleSync();
+        window.scrollTo({ top: 0 });
       };
-      if (!data.title){ f.title.focus(); return; }
-      const rec = normalizeRecipe(data);
-      if (draftId){
-        const i = recipes.findIndex(x => x.id === draftId);
-        if (i >= 0){ rec.id = recipes[i].id; rec.createdAt = recipes[i].createdAt || rec.createdAt; recipes[i] = rec; }
-        else recipes.unshift(rec);
+      if (pendingUpload){
+        pendingUpload.then(function(){ doSave(); }).catch(function(){ doSave(); });
       } else {
-        recipes.unshift(rec);
+        doSave();
       }
-      save();
-      draftId = null; importedFrom = null;
-      state.view = "detail"; state.id = rec.id;
-      render();
-      scheduleSync();
-      window.scrollTo({ top: 0 });
     });
   }
 
