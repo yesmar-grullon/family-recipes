@@ -1580,18 +1580,37 @@
     }
   }
 
-  /* Upload a photo blob to the recipe-images bucket and resolve its public URL + size. */
+  /* Upload a photo via the "upload-image" Edge Function (service-role) and resolve
+     its public URL + size. The helper checks the caller is signed in, which lets us
+     write to the recipe-images folder even though the direct client write is blocked. */
   function uploadRecipeImage(blob, ext){
     return new Promise(function(resolve, reject){
-      if (!sb || !sb.storage){ reject(new Error("no-storage")); return; }
-      const safeExt = (["jpg","jpeg","png","gif","webp","heic","heif","avif"].indexOf(ext) >= 0) ? ext : "jpg";
-      const path = "recipes/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "." + safeExt;
-      const up = sb.storage.from("recipe-images").upload(path, blob, { upsert: true, contentType: (blob && blob.type) || "image/jpeg" });
-      Promise.resolve(up).then(function(res){
-        if (res && res.error){ reject(res.error); return; }
-        const pub = sb.storage.from("recipe-images").getPublicUrl(path);
-        if (pub && pub.data && pub.data.publicUrl) resolve({ url: pub.data.publicUrl, bytes: (blob && blob.size) || 0 });
-        else reject(new Error("no-url"));
+      if (!sb || !sb.auth || !sb.auth.getSession){ reject(new Error("no-auth")); return; }
+      sb.auth.getSession().then(function(sess){
+        const token = sess && sess.data && sess.data.session && sess.data.session.access_token;
+        if (!token){ reject(new Error("not-signed-in")); return; }
+        const safeExt = (["jpg","jpeg","png","gif","webp","heic","heif","avif"].indexOf(ext) >= 0) ? ext : "jpg";
+        const name = "recipes/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "." + safeExt;
+        const fr = new FileReader();
+        fr.onload = function(){
+          const b64 = String(fr.result).replace(/^data:[^,]*,/, "");
+          const headers = { "Content-Type": "application/json", "Authorization": "Bearer " + token };
+          const cfg = getSyncCfg();
+          if (cfg && cfg.familyKey) headers["x-family-key"] = cfg.familyKey;
+          fetch(SB_URL + "/functions/v1/upload-image", {
+            method: "POST",
+            headers: headers,
+            body: JSON.stringify({ name: name, base64: b64, contentType: (blob && blob.type) || "image/jpeg" }),
+          }).then(function(resp){
+            return resp.json().catch(function(){ return {}; }).then(function(j){
+              if (!resp.ok){ reject(new Error((j && (j.error || j.message)) || ("HTTP " + resp.status))); return; }
+              if (j && j.url){ resolve({ url: j.url, bytes: (j.bytes || (blob && blob.size) || 0) }); }
+              else { reject(new Error("no-url")); }
+            });
+          }).catch(function(e){ reject(e); });
+        };
+        fr.onerror = function(){ reject(new Error("read-failed")); };
+        fr.readAsDataURL(blob);
       }).catch(reject);
     });
   }
