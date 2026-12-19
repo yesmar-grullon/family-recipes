@@ -177,6 +177,26 @@
   .sh-name{flex:1;min-width:0;word-break:break-word}
   .sh-from{font-size:12px;color:var(--muted);white-space:nowrap}
   .sh-item.done .sh-name,.sh-item.done .sh-qty{color:var(--muted);text-decoration:line-through}
+  /* Assignment pickers + badges (who's cooking / who's buying) */
+  .sh-buyer{display:inline-block;vertical-align:middle;font-size:12px;font-weight:700;color:var(--accent-dark);background:var(--accent-soft);border:1px solid #e9d3bf;border-radius:999px;padding:1px 9px;margin-left:6px;white-space:nowrap}
+  .assign-select{font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 8px;cursor:pointer;flex:0 0 auto;max-width:150px}
+  .assign-select:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+  .day-meal .dm-name{display:block}
+  .day-meal .dm-cook{display:inline-block;margin-top:2px;font-size:12px;font-weight:700;color:var(--accent-dark)}
+  .day-meal .dm-cook.none{color:var(--muted);font-weight:600}
+  /* Family view */
+  .fam-note{font-size:14px;line-height:1.5;border-radius:12px;padding:12px 16px;background:#f6f1e8;border:1px solid #eadfca;color:var(--ink);margin-top:14px}
+  .fam-note.ok{background:var(--accent-soft);border-color:#e9d3bf;color:var(--accent-dark)}
+  .fam-note.err{background:#fbeee9;border-color:#eecdc2;color:#8a4a3a}
+  .fam-member{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px dashed #f0e9dc}
+  .fam-member:last-child{border-bottom:none}
+  .fam-avatar{width:40px;height:40px;flex:0 0 auto;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;letter-spacing:.02em}
+  .fam-mname{font-weight:600;font-size:15px}
+  .fam-you{font-size:12px;font-weight:700;color:var(--muted)}
+  .fam-up-row{display:flex;align-items:baseline;gap:12px;padding:10px 0;border-bottom:1px dashed #f0e9dc;flex-wrap:wrap}
+  .fam-up-row:last-child{border-bottom:none}
+  .fam-up-date{flex:0 0 128px;font-weight:700;font-size:14px}
+  .fam-up-meal{font-size:14px;font-weight:600}
   /* Calendar / meal planner */
   .cal-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
   .cal-nav{display:flex;align-items:center;gap:8px}
@@ -296,6 +316,7 @@
   <button class="btn btn-primary" data-action="add-recipe">＋ Add recipe</button>
   <button class="btn" data-action="calendar" aria-label="Meal planner">&#128197; Planner</button>
   <button class="btn" data-action="shopping" id="shoppingBtn" aria-label="Shopping list">&#128722; Shopping list<span class="badge" id="shoppingBadge" hidden>0</span></button>
+  <button class="btn" data-action="family" aria-label="Family">&#128106; Family</button>
   <span class="who" id="whoami" hidden></span>
   <button class="btn btn-sm" id="signOutBtn" hidden>&#8592; Sign out</button>
 </header>
@@ -544,6 +565,81 @@
   function removeMeal(k, id){ if(plan[k]){ plan[k] = plan[k].filter(x => x !== id); if(!plan[k].length) delete plan[k]; } savePlan(); schedulePlanSync(); }
   function clearDay(k){ if(plan[k]){ delete plan[k]; savePlan(); schedulePlanSync(); } }
 
+  /* ---------- family assignments: who's cooking / who's buying ---------- */
+  const COOK_KEY = "family-recipes:cook";
+  const BUY_KEY  = "family-recipes:buy";
+  let cookBy = loadCook();   // { "dateKey|recipeId": "Name" }
+  let buyBy  = loadBuy();    // { itemKey: "Name" }
+  let members = [];          // [{ name }] family members (from profiles + in-use names)
+  let membersLoaded = false;
+
+  function loadCook(){ try{ const o = JSON.parse(localStorage.getItem(COOK_KEY)); return (o && typeof o === "object") ? o : {}; }catch(e){ return {}; } }
+  function saveCook(){ try{ localStorage.setItem(COOK_KEY, JSON.stringify(cookBy)); }catch(e){} }
+  function loadBuy(){ try{ const o = JSON.parse(localStorage.getItem(BUY_KEY)); return (o && typeof o === "object") ? o : {}; }catch(e){ return {}; } }
+  function saveBuy(){ try{ localStorage.setItem(BUY_KEY, JSON.stringify(buyBy)); }catch(e){} }
+  function cookKey(k, id){ return k + "|" + id; }
+  function setCook(k, id, name){ const key = cookKey(k, id); if (name) cookBy[key] = String(name).slice(0, 60); else delete cookBy[key]; saveCook(); schedulePlanSync(); }
+  function setBuy(key, name){ if (name) buyBy[key] = String(name).slice(0, 60); else delete buyBy[key]; saveBuy(); schedulePlanSync(); }
+  function memberName(n){ return String(n || "").trim().split(/\s+/)[0] || ""; }
+
+  /* The whole shared calendar state, synced as one document via the syncplan function. */
+  function planDoc(){ return { plan: plan || {}, cook: cookBy || {}, buy: buyBy || {} }; }
+  function applyPlanDoc(doc){
+    doc = (doc && typeof doc === "object") ? doc : {};
+    plan   = (doc.plan && typeof doc.plan === "object") ? doc.plan : {};
+    cookBy = (doc.cook && typeof doc.cook === "object") ? doc.cook : {};
+    buyBy  = (doc.buy  && typeof doc.buy  === "object") ? doc.buy  : {};
+    savePlan(); saveCook(); saveBuy();
+  }
+  function mergePlanDoc(server){
+    server = (server && typeof server === "object") ? server : {};
+    const sp = (server.plan && typeof server.plan === "object") ? server.plan : {};
+    const dates = new Set(Object.keys(sp).concat(Object.keys(plan || {})));
+    const next = {};
+    for (const k of dates){
+      const a = ((plan || {})[k] || []).slice();
+      const b = (sp[k] || []).slice();
+      const union = a.concat(b.filter(id => a.indexOf(id) < 0));
+      if (union.length) next[k] = union;
+    }
+    plan = next;
+    cookBy = Object.assign({}, (server.cook || {}), (cookBy || {}));   // local wins on conflict
+    buyBy  = Object.assign({}, (server.buy || {}), (buyBy || {}));
+  }
+
+  /* Member list for assignment pickers. Always available synchronously from local names;
+     enriched asynchronously with the shared profiles table (the real family list). */
+  function memberNames(){
+    const set = new Set();
+    if (me && me.name) set.add(me.name);
+    Object.keys(cookBy || {}).forEach(k => { if (cookBy[k]) set.add(String(cookBy[k]).trim()); });
+    Object.keys(buyBy || {}).forEach(k => { if (buyBy[k]) set.add(String(buyBy[k]).trim()); });
+    (members || []).forEach(m => { if (m && m.name) set.add(m.name); });
+    return Array.from(set).filter(Boolean).sort((a, b) => a.localeCompare(b));
+  }
+  function memberOptionsHtml(current){
+    const cur = memberName(current);
+    let html = '<option value="">Unassigned</option>';
+    memberNames().forEach(n => { html += '<option value="' + esc(n) + '"' + (cur === memberName(n) ? ' selected' : '') + ">" + esc(n) + "</option>"; });
+    return html;
+  }
+  async function loadMembers(force){
+    if (membersLoaded && !force) return members;
+    const set = new Set(memberNames());
+    if (sb){
+      try {
+        const code = (getSyncCfg() && getSyncCfg().familyKey);
+        if (code){
+          const res = await sb.from("profiles").select("id,display_name").eq("family_code", code);
+          ((res && res.data) || []).forEach(p => { if (p && p.display_name) set.add(String(p.display_name).trim()); });
+        }
+      } catch (e) { /* profiles table may not exist yet; local names still work */ }
+    }
+    members = Array.from(set).filter(Boolean).sort((a, b) => a.localeCompare(b)).map(name => ({ name: name }));
+    membersLoaded = true;
+    return members;
+  }
+
   /* ---------- date helpers (local-time, timezone-safe) ---------- */
   function pad2(n){ return String(n).padStart(2, "0"); }
   function dateKey(d){ return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
@@ -728,10 +824,13 @@
         const unitTxt = it.unit ? " " + esc(it.unit) : "";
         const qtyCls = it.hasQty ? "" : " none";
         const from = it.count > 1 ? '<span class="sh-from">in ' + it.count + " recipes</span>" : (it.noQty ? '<span class="sh-from">to taste</span>' : "");
+        const buyer = buyBy[key] || "";
         return '<div class="sh-item' + (done ? " done" : "") + '" data-action="shop-check" data-key="' + esc(key) + '" role="checkbox" aria-checked="' + (done ? "true" : "false") + '" tabindex="0" aria-label="' + esc(it.name) + '">' +
           '<span class="sh-box" aria-hidden="true">\u2713</span>' +
           '<span class="sh-qty' + qtyCls + '">' + qty + unitTxt + "</span>" +
-          '<span class="sh-name">' + esc(it.name) + "</span>" + from + "</div>";
+          '<span class="sh-name">' + esc(it.name) + (buyer ? ' <span class="sh-buyer">' + esc(buyer) + "</span>" : "") + (from ? " " + from : "") + "</span>" +
+          '<select class="assign-select" data-role="buy-select" data-key="' + esc(key) + '" aria-label="Who is buying">' + memberOptionsHtml(buyer) + "</select>" +
+          "</div>";
       }).join("");
     }
     const chips = present.map(id => {
@@ -871,8 +970,13 @@
     const ids = (plan[k] || []).filter(id => byId(id));
     const meals = ids.map(id => {
       const r = byId(id);
+      const cook = cookBy[cookKey(k, id)] || "";
       return '<div class="day-meal">' +
-        '<span class="dm-title">' + esc(r.title) + "</span>" +
+        '<span class="dm-title">' +
+          '<span class="dm-name">' + esc(r.title) + "</span>" +
+          '<span class="dm-cook' + (cook ? "" : " none") + '">' + (cook ? "Cooking: " + esc(cook) : "No cook yet") + "</span>" +
+        "</span>" +
+        '<select class="assign-select" data-role="cook-select" data-date="' + k + '" data-id="' + esc(id) + '" aria-label="Who is cooking this meal">' + memberOptionsHtml(cook) + "</select>" +
         '<button class="dm-x" data-action="meal-remove" data-date="' + k + '" data-id="' + esc(id) + '" aria-label="Remove" title="Remove">\u00D7</button></div>';
     }).join("");
     const mealBlock = ids.length ? meals : '<div class="day-empty">No meals planned for this day yet. Add one below.</div>';
@@ -920,10 +1024,13 @@
       const unitTxt = it.unit ? " " + esc(it.unit) : "";
       const qtyCls = it.hasQty ? "" : " none";
       const from = it.count > 1 ? '<span class="sh-from">' + it.count + " meal" + (it.count === 1 ? "" : "s") + "</span>" : (it.noQty ? '<span class="sh-from">to taste</span>' : "");
+      const buyer = buyBy[key] || "";
       return '<div class="sh-item' + (done ? " done" : "") + '" data-action="pl-check" data-key="' + esc(key) + '" role="checkbox" aria-checked="' + (done ? "true" : "false") + '" tabindex="0" aria-label="' + esc(it.name) + '">' +
         '<span class="sh-box" aria-hidden="true">\u2713</span>' +
         '<span class="sh-qty' + qtyCls + '">' + qty + unitTxt + "</span>" +
-        '<span class="sh-name">' + esc(it.name) + "</span>" + from + "</div>";
+        '<span class="sh-name">' + esc(it.name) + (buyer ? ' <span class="sh-buyer">' + esc(buyer) + "</span>" : "") + (from ? " " + from : "") + "</span>" +
+        '<select class="assign-select" data-role="buy-select" data-key="' + esc(key) + '" aria-label="Who is buying">' + memberOptionsHtml(buyer) + "</select>" +
+        "</div>";
     }).join("");
     const chips = planRange.keys.map(k => { const n = (plan[k] || []).length; return n ? '<span class="sh-chip">' + esc(fmtShortDate(k)) + " \u00B7 " + n + "</span>" : null; }).filter(Boolean).join("");
     return '<div class="back no-print"><button class="btn btn-sm" data-action="cal-back">\u2190 Back to calendar</button></div>' +
@@ -935,6 +1042,57 @@
       '<button class="btn btn-primary" data-action="print">\uD83D\uDCC8 Print list</button>' +
       '<button class="btn" data-action="pl-reset">\u21BA Reset checkmarks</button>' +
       "</div>";
+  }
+
+  function familyHtml(){
+    const cfg = getSyncCfg();
+    const code = (cfg && cfg.familyKey) || "";
+    const names = memberNames();
+    const today = todayKey();
+    const upcoming = [];
+    for (let i = 0; i < 14; i++){
+      const k = dateKey(addDays(new Date(), i));
+      const ids = (plan[k] || []).filter(id => byId(id));
+      if (ids.length) upcoming.push({ k: k, ids: ids });
+    }
+    let upcomingHtml;
+    if (upcoming.length){
+      upcomingHtml = '<div class="card" style="padding:18px 20px;margin-top:16px"><h2 style="margin:0 0 10px;font-size:17px">Upcoming meals</h2>' +
+        upcoming.map(u => {
+          const rows = u.ids.map(id => {
+            const r = byId(id);
+            const cook = cookBy[cookKey(u.k, id)] || "";
+            return '<span class="fam-up-meal">' + esc(r.title) + (cook ? ' <span class="sh-buyer">' + esc(cook) + "</span>" : "") + "</span>";
+          }).join(" ");
+          return '<div class="fam-up-row"><span class="fam-up-date">' + esc(fmtShortDate(u.k)) + (u.k === today ? " &middot; today" : "") + '</span><span class="fam-up-meals">' + rows + "</span></div>";
+        }).join("") +
+        "</div>";
+    } else {
+      upcomingHtml = '<div class="card" style="padding:18px 20px;margin-top:16px"><h2 style="margin:0 0 10px;font-size:17px">Upcoming meals</h2><p style="color:var(--muted);margin:0">Nothing planned in the next two weeks. Add meals on the Planner to see them here.</p></div>';
+    }
+    let membersHtml;
+    if (names.length){
+      membersHtml = names.map(n => {
+        const initials = n.trim().split(/\s+/).map(w => w[0]).slice(0,2).join("").toUpperCase();
+        const isMe = (me && me.name && memberName(me.name) === memberName(n));
+        return '<div class="fam-member"><span class="fam-avatar">' + esc(initials) + '</span><span class="fam-mname">' + esc(n) + (isMe ? ' <span class="fam-you">you</span>' : "") + "</span></div>";
+      }).join("");
+    } else {
+      membersHtml = '<p style="color:var(--muted);margin:0">No names yet. Assign a meal or a shopping item to a person and they\'ll show up here.</p>';
+    }
+    let note;
+    if (!code){
+      note = '<div class="fam-note">This device isn\'t connected to family sync yet. Open <b>&#9729; Sync</b> in the bottom bar and enter your family code so your family can see each other.</div>';
+    } else if (planSyncState.status === "error"){
+      note = '<div class="fam-note err">Shared updates are paused (' + esc(planSyncState.error || "error") + '). Names you assign will sync once the connection works again.</div>';
+    } else {
+      note = '<div class="fam-note ok">Everyone above is in your family. Assign meals to a person and shopping items to whoever is buying \u2014 it syncs to the whole family.</div>';
+    }
+    return '<div class="back no-print"><button class="btn btn-sm" data-action="back">\u2190 Back to recipes</button></div>' +
+      '<div class="day-head"><h1>Family</h1><div class="sub">Who is cooking and who is buying</div></div>' +
+      note +
+      '<div class="card" style="padding:18px 20px;margin-top:16px"><h2 style="margin:0 0 10px;font-size:17px">Your family</h2>' + membersHtml + "</div>" +
+      upcomingHtml;
   }
 
   function normalizeRecipe(raw){
@@ -1180,6 +1338,9 @@
       plChecked = loadPlChecked(plRangeKey());
       app.innerHTML = planlistHtml();
       updatePlCount();
+    } else if (state.view === "family"){
+      app.innerHTML = familyHtml();
+      loadMembers(true).then(function(){ if (state.view === "family") render(); });
     } else {
       app.innerHTML = listHtml();
     }
@@ -1338,6 +1499,7 @@
 
   /* ---------- events ---------- */
   document.body.addEventListener("click", (e) => {
+    if (e.target && e.target.closest && e.target.closest("select")) return;   // clicking a picker must not toggle its row
     const el = e.target.closest("[data-action]");
     if (!el) return;
     const a = el.dataset.action;
@@ -1360,6 +1522,7 @@
     else if (a === "cat"){ state.category = el.dataset.cat || null; render(); }
     else if (a === "open-import"){ openImportDialog(); }
     else if (a === "shopping"){ state.view = "shopping"; render(); window.scrollTo({ top: 0 }); }
+    else if (a === "family"){ state.view = "family"; render(); window.scrollTo({ top: 0 }); pullPlan(); loadMembers(true).then(function(){ if (state.view === "family") render(); }); }
     else if (a === "shop-toggle"){ toggleShopping(el.dataset.id); render(); }
     else if (a === "shop-remove"){ removeShopping(el.dataset.id); render(); }
     else if (a === "shop-check"){
@@ -1438,6 +1601,20 @@
       state.view = "planlist"; render(); window.scrollTo({ top: 0 });
     }
     else if (a === "pl-reset"){ plChecked = []; savePlChecked(); render(); }
+  });
+
+  /* Assignment pickers: who's cooking a meal / who's buying an item. */
+  document.body.addEventListener("change", (e) => {
+    const sel = e.target;
+    if (!sel || sel.tagName !== "SELECT") return;
+    const val = (sel.value || "").trim();
+    if (sel.dataset.role === "cook-select"){
+      setCook(sel.dataset.date, sel.dataset.id, val);
+      render();
+    } else if (sel.dataset.role === "buy-select"){
+      setBuy(sel.dataset.key, val);
+      render();
+    }
   });
 
   document.body.addEventListener("keydown", (e) => {
@@ -1663,19 +1840,6 @@
   let planSyncTimer = null;
   let planSyncing = false;
 
-  function mergePlanIn(server){
-    if (!server || typeof server !== "object") return;
-    const dates = new Set(Object.keys(server).concat(Object.keys(plan)));
-    const next = {};
-    for (const k of dates){
-      const a = (plan[k] || []).slice();
-      const b = (server[k] || []).slice();
-      const union = a.concat(b.filter(id => a.indexOf(id) < 0));
-      if (union.length) next[k] = union;
-    }
-    plan = next;
-  }
-
   async function pullPlan(){
     const cfg = getSyncCfg();
     if (!cfg || !cfg.familyKey || !cfg.url || !cfg.anonKey) return;
@@ -1683,31 +1847,28 @@
     planSyncing = true;
     planSyncState.status = "syncing"; planSyncState.error = null;
     try {
-      let res = await supaFetch("/rest/v1/rpc/syncplan", {
+      const send = () => supaFetch("/rest/v1/rpc/syncplan", {
         method: "POST",
-        body: JSON.stringify({ p_code: cfg.familyKey, p_plan: plan, p_base: planBase }),
+        body: JSON.stringify({ p_code: cfg.familyKey, p_plan: planDoc(), p_base: planBase }),
       });
+      let res = await send();
       if (!res.ok) throw new Error((await res.text()).slice(0, 200) || "HTTP " + res.status);
       let r = await res.json();
       if (r && r.error) throw new Error(r.error);
       if (r && r.conflict){
-        mergePlanIn(r.plan || {});
-        savePlan();
+        mergePlanDoc(r.plan || {});
+        savePlan(); saveCook(); saveBuy();
         if (r.updated_at){ planBase = r.updated_at; savePlanBase(planBase); }
-        res = await supaFetch("/rest/v1/rpc/syncplan", {
-          method: "POST",
-          body: JSON.stringify({ p_code: cfg.familyKey, p_plan: plan, p_base: planBase }),
-        });
+        res = await send();
         if (!res.ok) throw new Error((await res.text()).slice(0, 200) || "HTTP " + res.status);
         r = await res.json();
         if (r && r.error) throw new Error(r.error);
       }
-      const serverPlan = (r && r.plan) || {};
-      plan = serverPlan;
-      savePlan();
+      applyPlanDoc(r && r.plan);
       if (r && r.updated_at){ planBase = r.updated_at; savePlanBase(planBase); }
       planSyncState = { status: "ok", error: null };
-      if (state.view === "calendar" || state.view === "day" || state.view === "planlist") render();
+      membersLoaded = false;   // re-derive the family list from the fresh shared data
+      if (state.view === "calendar" || state.view === "day" || state.view === "planlist" || state.view === "family") render();
     } catch (e){
       planSyncState = { status: "error", error: String((e && e.message) || e) };
     } finally {
