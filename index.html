@@ -122,6 +122,16 @@
   .photo-status.busy{color:#8a6d1a}
   .photo-status.ok{color:#4c6134}
   .photo-status.err{color:var(--danger)}
+  .storage-meter{margin:0 0 16px; padding:14px 16px}
+  .storage-meter .sm-head{display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap}
+  .storage-meter .sm-title{font-weight:600; font-size:15px}
+  .storage-meter .sm-nums{font-size:13px; color:var(--muted)}
+  .storage-meter .sm-bar{height:8px; border-radius:999px; background:#eef0f3; overflow:hidden; margin:10px 0 8px}
+  .storage-meter .sm-fill{height:100%; border-radius:999px; background:#22c55e; transition:width .3s}
+  .storage-meter.warn .sm-fill{background:#f59e0b}
+  .storage-meter.high .sm-fill{background:#ef4444}
+  .storage-meter .sm-msg{font-size:13px; color:var(--muted)}
+  .storage-meter.high .sm-msg{color:var(--danger)}
   .photo-hint{font-size:12px; color:var(--muted); font-weight:400}
   /* Footer */
   footer{
@@ -1132,6 +1142,7 @@
       totalTime: String(raw.totalTime || "").trim(),
       image: String(raw.image || "").trim(),
       sourceUrl: String(raw.sourceUrl || "").trim(),
+      imageBytes: (typeof raw.imageBytes === "number" && raw.imageBytes > 0) ? raw.imageBytes : 0,
       tags: (Array.isArray(raw.tags) ? raw.tags : String(raw.tags || "").split(","))
              .map(t => t.trim()).filter(Boolean),
       ingredients: (Array.isArray(raw.ingredients) ? raw.ingredients : String(raw.ingredients || "").split("\n"))
@@ -1388,6 +1399,32 @@
     return list;
   }
 
+  const STORAGE_LIMIT = 1073741824; /* 1 GB free tier */
+  function storageUsedBytes(){
+    let total = 0, count = 0;
+    for (let i = 0; i < recipes.length; i++){
+      const r = recipes[i];
+      if (r && r.image && typeof r.imageBytes === "number" && r.imageBytes > 0){ total += r.imageBytes; count += 1; }
+    }
+    return { total, count };
+  }
+  function storageMeterHtml(){
+    const u = storageUsedBytes();
+    if (u.count === 0) return "";
+    const pct = Math.min(100, (u.total / STORAGE_LIMIT) * 100);
+    const mb = u.total / (1024 * 1024);
+    const mbStr = mb < 10 ? mb.toFixed(1) : Math.round(mb).toString();
+    const limitMB = Math.round(STORAGE_LIMIT / (1024 * 1024));
+    let cls = "ok", msg = "Plenty of room \u2014 new photos are auto-shrunk to save space.";
+    if (pct >= 90){ cls = "high"; msg = "Almost full \u2014 consider removing a few old photos."; }
+    else if (pct >= 70){ cls = "warn"; msg = "Getting full \u2014 photos are auto-shrunk to keep this small."; }
+    return '<div class="card storage-meter ' + cls + '">' +
+      '<div class="sm-head"><span class="sm-title">&#128190; Photo storage</span>' +
+      '<span class="sm-nums">' + u.count + ' photo' + (u.count === 1 ? "" : "s") + " \u00B7 " + mbStr + " MB of " + limitMB + " MB</span></div>" +
+      '<div class="sm-bar"><div class="sm-fill" style="width:' + pct.toFixed(1) + '%"></div></div>' +
+      '<div class="sm-msg">' + msg + "</div></div>";
+  }
+
   function listHtml(){
     if (recipes.length === 0){
       return '<div class="card empty">' +
@@ -1409,7 +1446,7 @@
     }
     const list = filteredRecipes();
     if (!list.length){
-      return chips + '<div class="card empty"><div class="big">🔍</div><h2>No matches</h2><p>Try a different search or category.</p></div>';
+      return storageMeterHtml() + chips + '<div class="card empty"><div class="big">🔍</div><h2>No matches</h2><p>Try a different search or category.</p></div>';
     }
     const cards = list.map(r => {
       const meta = [r.category, r.servings && r.servings + " serves"].filter(Boolean).join(" · ");
@@ -1425,7 +1462,7 @@
         (r.description ? '<p class="rc-desc">' + esc(r.description) + "</p>" : "") +
         "</div></article>";
     }).join("");
-    return chips + '<div class="grid">' + cards + "</div>";
+    return storageMeterHtml() + chips + '<div class="grid">' + cards + "</div>";
   }
 
   function detailHtml(r){
@@ -1498,18 +1535,62 @@
       "</div></div></form></div>";
   }
 
-  /* Upload a photo to the recipe-images bucket and resolve its public URL. */
-  function uploadRecipeImage(file){
+  /* Decode an image file into an <img> element. */
+  function loadImageEl(url){
+    return new Promise(function(resolve, reject){
+      const im = new Image();
+      im.onload = function(){ resolve(im); };
+      im.onerror = function(){ reject(new Error("decode-failed")); };
+      im.src = url;
+    });
+  }
+
+  /* Shrink a photo in the browser (longest edge <=1600px, JPEG ~82%) to save storage.
+     If it's already small or can't be decoded, returns the original file unchanged. */
+  async function preparePhoto(file){
+    const MAX = 1600, Q = 0.82, SMALL = 400 * 1024;
+    const typeExt = (function(){
+      const e = (file && file.type) ? String(file.type).split("/")[1] : "";
+      return (["jpg","jpeg","png","gif","webp","heic","heif","avif"].indexOf(e) >= 0) ? e : "jpg";
+    })();
+    if (!file || (typeof file.size === "number" && file.size <= SMALL)){
+      return { blob: file, ext: typeExt, resized: false, bytes: (file && file.size) || 0 };
+    }
+    try {
+      const url = URL.createObjectURL(file);
+      try {
+        const im = await loadImageEl(url);
+        const w0 = im.naturalWidth || im.width, h0 = im.naturalHeight || im.height;
+        if (!w0 || !h0) throw new Error("no-dims");
+        const scale = Math.min(1, MAX / Math.max(w0, h0));
+        const w = Math.max(1, Math.round(w0 * scale)), h = Math.max(1, Math.round(h0 * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if ("imageSmoothingEnabled" in ctx) ctx.imageSmoothingEnabled = true;
+        if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(im, 0, 0, w, h);
+        const blob = await new Promise(function(resolve, reject){
+          canvas.toBlob(function(b){ b ? resolve(b) : reject(new Error("encode-failed")); }, "image/jpeg", Q);
+        });
+        return { blob: blob, ext: "jpg", resized: true, bytes: blob.size };
+      } finally { if (URL && URL.revokeObjectURL) URL.revokeObjectURL(url); }
+    } catch (e) {
+      return { blob: file, ext: typeExt, resized: false, bytes: (file && file.size) || 0 };
+    }
+  }
+
+  /* Upload a photo blob to the recipe-images bucket and resolve its public URL + size. */
+  function uploadRecipeImage(blob, ext){
     return new Promise(function(resolve, reject){
       if (!sb || !sb.storage){ reject(new Error("no-storage")); return; }
-      const ext = (file.type && String(file.type).split("/")[1]) || "jpg";
-      const safeExt = (["jpg","jpeg","png","gif","webp"].indexOf(ext) >= 0) ? ext : "jpg";
+      const safeExt = (["jpg","jpeg","png","gif","webp","heic","heif","avif"].indexOf(ext) >= 0) ? ext : "jpg";
       const path = "recipes/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "." + safeExt;
-      const up = sb.storage.from("recipe-images").upload(path, file, { upsert: true, contentType: file.type || "image/jpeg" });
+      const up = sb.storage.from("recipe-images").upload(path, blob, { upsert: true, contentType: (blob && blob.type) || "image/jpeg" });
       Promise.resolve(up).then(function(res){
         if (res && res.error){ reject(res.error); return; }
         const pub = sb.storage.from("recipe-images").getPublicUrl(path);
-        if (pub && pub.data && pub.data.publicUrl) resolve(pub.data.publicUrl);
+        if (pub && pub.data && pub.data.publicUrl) resolve({ url: pub.data.publicUrl, bytes: (blob && blob.size) || 0 });
         else reject(new Error("no-url"));
       }).catch(reject);
     });
@@ -1522,6 +1603,7 @@
     const statusEl = document.getElementById("photoStatus");
     const previewEl = document.getElementById("photoPreview");
     let pendingUpload = null;
+    let pendingBytes = null;
     const setPreview = function(url){
       if (!previewEl) return;
       previewEl.innerHTML = url ? "<img src='" + url + "' alt=''>" : "<span class='photo-ph'>&#127869; No photo yet</span>";
@@ -1537,16 +1619,20 @@
         fileInput.value = "";
         if (!file) return;
         if (!sb || !sb.storage){ setStatus("Sign in to upload photos, or paste an image URL below.", "err"); return; }
-        setStatus("Uploading photo\u2026", "busy");
-        pendingUpload = uploadRecipeImage(file).then(function(url){
-          const imgField = document.querySelector("input[name='image']");
-          if (imgField) imgField.value = url;
-          setPreview(url);
-          setStatus("\u2713 Photo added", "ok");
-          return url;
-        }).catch(function(){
-          setStatus("Upload didn't work. Paste an image URL below, or sign in to upload.", "err");
-          return null;
+        setStatus("Preparing photo\u2026", "busy");
+        preparePhoto(file).then(function(prepared){
+          setStatus("Uploading photo\u2026", "busy");
+          pendingUpload = uploadRecipeImage(prepared.blob, prepared.ext).then(function(res){
+            const imgField = document.querySelector("input[name='image']");
+            if (imgField) imgField.value = res.url;
+            setPreview(res.url);
+            pendingBytes = res.bytes;
+            setStatus("\u2713 Photo added" + (prepared.resized ? " \u00B7 shrunk to save space" : ""), "ok");
+            return res;
+          }).catch(function(){
+            setStatus("Upload didn't work. Paste an image URL below, or sign in to upload.", "err");
+            return null;
+          });
         });
       });
     }
@@ -1559,6 +1645,7 @@
           servings: g("servings"), prepTime: g("prepTime"), cookTime: g("cookTime"),
           image: g("image"), sourceUrl: g("sourceUrl"), tags: g("tags"),
           ingredients: f.ingredients.value, instructions: f.instructions.value,
+          imageBytes: (pendingBytes != null) ? pendingBytes : ((draftId && byId(draftId) ? byId(draftId).imageBytes : 0) || 0),
         };
         if (!data.title){ f.title.focus(); return; }
         const rec = normalizeRecipe(data);
