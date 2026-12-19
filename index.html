@@ -2003,6 +2003,10 @@
           rec.id = row.id;
           rec.updatedAt = row.updated_at;
           rec.createdAt = rec.createdAt || row.updated_at;
+          // Safety net: an uploaded photo is expensive to lose, so a newer remote
+          // copy that lacks an image must not wipe one this device still has
+          // (plain last-write-wins used to drop the image reference on conflict).
+          if (local && !rec.image && local.image){ rec.image = local.image; rec.imageBytes = rec.imageBytes || local.imageBytes || 0; }
           delete tombstones[row.id];
           const i = recipes.findIndex(r => r.id === row.id);
           if (i >= 0) recipes[i] = rec; else recipes.unshift(rec);
